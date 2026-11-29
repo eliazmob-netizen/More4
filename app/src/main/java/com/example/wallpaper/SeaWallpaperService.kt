@@ -77,7 +77,7 @@ class SeaWallpaperService : WallpaperService() {
         private var glThread: WallpaperGlThread? = null
         private var isEngineVisible = false
 
-        private val renderer = SeaRenderer(
+        private val renderer: SeaRenderer = SeaRenderer(
             onTelemetry = { _, _, _ -> },
             onError = { _ -> },
             appContext = applicationContext,
