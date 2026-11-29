@@ -87,18 +87,21 @@ uniform float uSpecular;
 uniform float uEmissiveBoost;
 uniform float uIsSail;
 
+float safePow(float x, float p) {
+    return pow(max(x, 1e-5), p);
+}
+
 vec3 sampleProceduralIBL(vec3 R, vec3 sunDir) {
     float upMask = smoothstep(-0.18, 0.22, R.y);
-    vec3 skyEnv = mix(uSkyHorizon, uSkyZenith, pow(clamp(R.y, 0.0, 1.0), 0.55));
+    vec3 skyEnv = mix(uSkyHorizon, uSkyZenith, safePow(clamp(R.y, 0.0, 1.0), 0.55));
     vec3 seaEnv = mix(uOceanDeep * 1.45, uSkyHorizon * 0.65, smoothstep(-0.8, 0.0, R.y));
     vec3 env = mix(seaEnv, skyEnv, upMask);
-    float sunGlint = pow(max(dot(R, sunDir), 0.0), 28.0);
+    float sunGlint = safePow(max(dot(R, sunDir), 0.0), 28.0);
     env += uSunColor * sunGlint * 0.45;
     return env;
 }
 
 void main() {
-    // Discard keel below instantaneous water trough so vessel rides realistically inside the wave
     if (vWorldPos.y < uWaterlineY - 0.42) {
         discard;
     }
@@ -114,7 +117,9 @@ void main() {
     if (!gl_FrontFacing && uIsSail > 0.5) {
         N = -N;
     }
-    vec3 T = normalize(vTangent - N * dot(vTangent, N));
+    vec3 rawT = vTangent - N * dot(vTangent, N);
+    vec3 fallbackT = abs(N.y) < 0.9 ? cross(vec3(0.0, 1.0, 0.0), N) : cross(vec3(1.0, 0.0, 0.0), N);
+    vec3 T = normalize(dot(rawT, rawT) > 1e-6 ? rawT : fallbackT);
     vec3 B = cross(N, T);
     vec3 worldN = normalize(T * nSample.x + B * nSample.y + N * nSample.z);
 
@@ -125,7 +130,6 @@ void main() {
     float rough = clamp(mix(uRoughness, texRough, 0.65), 0.04, 0.96);
     float specScale = uSpecular;
 
-    // Wet Nimbrethil hull planking near the sea waterline
     if (uIsSail < 0.5 && uEmissiveBoost < 0.01 && vWorldPos.y < uWaterlineY + 0.65) {
         float wet = smoothstep(uWaterlineY + 0.65, uWaterlineY - 0.12, vWorldPos.y);
         albedo *= mix(1.0, 0.64, wet);
@@ -133,14 +137,13 @@ void main() {
         specScale *= mix(1.0, 1.55, wet);
     }
 
-    // Hemisphere ambient + sun directional + moon fill
     float hemi = worldN.y * 0.5 + 0.5;
     vec3 hemiAmbient = mix(uOceanDeep * 0.85, uAmbientColor * 1.42, hemi) * texAo;
 
     float NdotL = max(dot(worldN, L), 0.0);
     float wrapDiff = max(dot(worldN, L) * 0.72 + 0.28, 0.0);
     float shininess = mix(170.0, 12.0, rough);
-    float specPow = pow(max(dot(worldN, H), 0.0), shininess);
+    float specPow = safePow(max(dot(worldN, H), 0.0), shininess);
     vec3 specTint = uIsSail > 0.5
         ? mix(albedo, vec3(0.92, 0.96, 1.0), 0.72)
         : mix(vec3(1.0), albedo, uMetallic);
@@ -148,32 +151,29 @@ void main() {
     vec3 color = albedo * (hemiAmbient + uSunColor * NdotL * 0.95);
     color += specTint * uSunColor * specPow * specScale * 0.75;
 
-    // Secondary moonlight directional fill at night/dusk
     vec3 Lm = normalize(uMoonDir);
     float mDiff = max(dot(worldN, Lm), 0.0);
     vec3 Hm = normalize(Lm + V);
-    float mSpec = pow(max(dot(worldN, Hm), 0.0), shininess * 0.8);
+    float mSpec = safePow(max(dot(worldN, Hm), 0.0), shininess * 0.8);
     color += albedo * uMoonColor * mDiff * 0.75 * texAo;
     color += specTint * uMoonColor * mSpec * specScale * 0.45;
 
-    // Procedural Sky / Sea IBL environment reflections
     vec3 R = reflect(-V, worldN);
     vec3 envCol = sampleProceduralIBL(R, L);
-    float NdotV = max(dot(worldN, V), 0.0);
-    float fresnel = pow(1.0 - NdotV, 3.8);
+    float NdotV = clamp(dot(worldN, V), 0.0, 1.0);
+    float fresnel = safePow(1.0 - NdotV, 3.8);
     float envWeight = (mix(0.06, 0.56, uMetallic) + fresnel * 0.34 + sheenMask * 0.16) * (1.0 - rough * 0.78) * texAo;
     color += mix(vec3(1.0), albedo, uMetallic * 0.8) * envCol * envWeight;
 
-    // Silver-linen sail backlighting & sheen
     if (uIsSail > 0.5) {
-        float backLight = pow(max(dot(V, -L), 0.0), 2.2) * 0.46;
-        float silverThreadSheen = pow(1.0 - NdotV, 2.0) * (0.20 + 0.18 * sheenMask);
+        float backLight = safePow(max(dot(V, -L), 0.0), 2.2) * 0.46;
+        float omN = 1.0 - NdotV;
+        float silverThreadSheen = (omN * omN) * (0.20 + 0.18 * sheenMask);
         color += albedo * uSunColor * backLight;
         color += albedo * hemiAmbient * wrapDiff * 0.25;
         color += vec3(0.90, 0.95, 1.0) * silverThreadSheen;
     }
 
-    // Masthead Silmaril radiant starlight point light
     vec3 toSil = uSilmarilWorldPos - vWorldPos;
     float silDist = length(toSil);
     vec3 silDir = toSil / max(silDist, 0.001);
@@ -181,7 +181,7 @@ void main() {
     float silDiff = max(dot(worldN, silDir), uIsSail > 0.5 ? 0.36 : 0.14);
     vec3 silLightCol = vec3(1.0, 0.97, 0.88) * uSilmarilGlow * 1.75;
     vec3 silH = normalize(silDir + V);
-    float silSpec = pow(max(dot(worldN, silH), 0.0), shininess * 0.75);
+    float silSpec = safePow(max(dot(worldN, silH), 0.0), shininess * 0.75);
     color += albedo * silLightCol * silDiff * silAtten * texAo;
     color += specTint * silLightCol * silSpec * silAtten * specScale * 0.65;
 

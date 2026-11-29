@@ -1,5 +1,6 @@
 export type QualityMode = 'auto' | 'eco' | 'max';
 export type LighthouseMode = 'fixed' | 'slow' | 'fast';
+export type LighthouseStyle = 'cottage' | 'striped' | 'stone';
 export type ColorProfile = 'vivid' | 'real';
 
 export type ShipId = 'vingilot_large' | 'vingilot_mini';
@@ -105,6 +106,7 @@ export interface SeaState {
   doy: number;
   lhOn: boolean;
   lhMode: LighthouseMode;
+  lhStyle: LighthouseStyle;
   shipOn: boolean;
   birdsOn: boolean;
   dropsOn: boolean;
@@ -153,6 +155,7 @@ export interface FrameParams {
   bow: number;
   lh: number;
   lhMode: LighthouseMode;
+  lhStyle: LighthouseStyle;
   lhFixedB: number;
   ship: number;
   night2: number;

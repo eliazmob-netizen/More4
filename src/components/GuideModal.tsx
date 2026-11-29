@@ -178,6 +178,21 @@ export function GuideModal({ isOpen, onClose, onOpenPresets }: GuideModalProps) 
               </p>
             </article>
           </div>
+
+          {/* Блок 7: Полная 360° панорамная схема */}
+          <article className="rounded-2xl border border-white/14 bg-[#0d1c31] p-4">
+            <h3 className="text-sm font-bold text-white">
+              7. Полная панорамная карта траекторий (центр — Маяк 268°)
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-slate-300">
+              Солнце восходит на Востоке (90°), поднимается над Югом (180°), садится рядом с Маяком (270°–295°) и уходит на Север (0°). «Луна в кадре» кружит справа от маяка (272°–275°), а Вингилот проходит по дуге слева направо перед маяком.
+            </p>
+            <img
+              src="/panorama.jpg"
+              alt="360° панорамная схема движения солнца, луны и кораблей относительно маяка"
+              className="mt-3 w-full rounded-xl border border-white/15 object-cover"
+            />
+          </article>
         </div>
       </section>
     </div>

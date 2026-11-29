@@ -106,9 +106,9 @@ object AtmosphereMath {
         while (h <= 23.8) {
             val sp = solar(h, lat, doy)
             val elDeg = sp.el / D
-            if (elDeg in 1.5..14.0) {
+            if (elDeg in 1.6..9.5) {
                 val azErr = abs(wrapDeg((sp.az - targetAz) / D))
-                val elPenalty = abs(elDeg - 4.2) * 0.45
+                val elPenalty = abs(elDeg - 2.6) * 0.55
                 val score = azErr + elPenalty
                 if (score < bestScore) {
                     bestScore = score
@@ -149,32 +149,51 @@ object AtmosphereMath {
 
     fun findSunsetSymphonyWindow(lat: Double, doy: Int): SunsetWindow {
         val st = sunTimes(lat, doy)
-        var startHour = max(12.5, st.sunsetHours - 0.9)
-        var endHour = min(23.95, st.sunsetHours + 0.85)
+        var startHour = max(12.5, st.sunsetHours - 0.85)
+        var endHour = max(startHour + 0.35, st.sunsetHours - 0.16)
         var h = max(12.0, st.sunsetHours - 2.2)
-        val scanMax = min(23.95, st.sunsetHours + 2.2)
+        val scanMax = min(23.95, st.sunsetHours + 1.5)
         while (h <= scanMax) {
             val elDeg = solar(h, lat, doy).el / D
-            if (elDeg in 6.8..7.5) {
+            if (elDeg in 4.8..5.6) {
                 startHour = h
                 break
             }
             h += 0.05
         }
         var h2 = startHour
-        val scanEndMax = min(23.95, st.sunsetHours + 2.5)
-        while (h2 <= scanEndMax) {
+        while (h2 <= scanMax) {
             val elDeg = solar(h2, lat, doy).el / D
-            if (elDeg <= -5.0) {
+            if (elDeg <= 1.2) {
                 endHour = h2
                 break
             }
             h2 += 0.05
         }
-        if (endHour <= startHour + 0.25) {
-            endHour = min(23.95, startHour + 1.4)
+        if (endHour <= startHour + 0.20) {
+            endHour = min(23.95, startHour + 0.75)
         }
         return SunsetWindow(startHour = startHour, endHour = endHour)
+    }
+
+    fun findSunsetAboveWaterHour(lat: Double, doy: Int, targetElDeg: Double = 2.6): Double {
+        val st = sunTimes(lat, doy)
+        var bestH = max(12.0, st.sunsetHours - 0.35)
+        var bestDiff = Double.MAX_VALUE
+        var h = max(12.0, st.sunsetHours - 1.8)
+        val scanMax = min(23.8, st.sunsetHours + 0.5)
+        while (h <= scanMax) {
+            val elDeg = solar(h, lat, doy).el / D
+            if (elDeg >= 1.2) {
+                val diff = abs(elDeg - targetElDeg)
+                if (diff < bestDiff) {
+                    bestDiff = diff
+                    bestH = h
+                }
+            }
+            h += 0.02
+        }
+        return bestH
     }
 
     fun findNightMoonLighthouseAlignment(
@@ -482,6 +501,7 @@ object AtmosphereMath {
             bow = bow,
             lh = lh,
             lhMode = s.lhMode,
+            lhStyle = s.lhStyle,
             lhFixedB = lhFixedB,
             ship = ship,
             night2 = clamp((-elDeg + 0.5) / 5.5, 0.0, 1.0),

@@ -95,9 +95,9 @@ export function findSunsetLighthouseHour(
   for (let h = 12.0; h <= 23.8; h += 0.05) {
     const sp = solar(h, lat, doy);
     const elDeg = sp.el / D;
-    if (elDeg >= 1.5 && elDeg <= 14.0) {
+    if (elDeg >= 1.6 && elDeg <= 9.5) {
       const azErr = Math.abs(wrapDeg((sp.az - targetAz) / D));
-      const elPenalty = Math.abs(elDeg - 4.2) * 0.45;
+      const elPenalty = Math.abs(elDeg - 2.6) * 0.55;
       const score = azErr + elPenalty;
       if (score < bestScore) {
         bestScore = score;
@@ -137,26 +137,49 @@ export function findSunsetSymphonyWindow(
   doy: number,
 ): { startHour: number; endHour: number } {
   const st = sunTimes(lat, doy);
-  let startHour = Math.max(12.5, st.dn - 0.9);
-  let endHour = Math.min(23.95, st.dn + 0.85);
-  for (let h = Math.max(12.0, st.dn - 2.2); h <= Math.min(23.95, st.dn + 2.2); h += 0.05) {
+  let startHour = Math.max(12.5, st.dn - 0.85);
+  let endHour = Math.max(startHour + 0.35, st.dn - 0.16);
+  const scanMax = Math.min(23.95, st.dn + 1.5);
+  for (let h = Math.max(12.0, st.dn - 2.2); h <= scanMax; h += 0.05) {
     const elDeg = solar(h, lat, doy).el / D;
-    if (elDeg <= 7.5 && elDeg >= 6.8) {
+    if (elDeg <= 5.6 && elDeg >= 4.8) {
       startHour = h;
       break;
     }
   }
-  for (let h = startHour; h <= Math.min(23.95, st.dn + 2.5); h += 0.05) {
+  for (let h = startHour; h <= scanMax; h += 0.05) {
     const elDeg = solar(h, lat, doy).el / D;
-    if (elDeg <= -5.0) {
+    if (elDeg <= 1.2) {
       endHour = h;
       break;
     }
   }
-  if (endHour <= startHour + 0.25) {
-    endHour = Math.min(23.95, startHour + 1.4);
+  if (endHour <= startHour + 0.2) {
+    endHour = Math.min(23.95, startHour + 0.75);
   }
   return { startHour, endHour };
+}
+
+export function findSunsetAboveWaterHour(
+  lat: number,
+  doy: number,
+  targetElDeg = 2.6,
+): number {
+  const st = sunTimes(lat, doy);
+  let bestH = Math.max(12.0, st.dn - 0.35);
+  let bestDiff = Number.MAX_VALUE;
+  const scanMax = Math.min(23.8, st.dn + 0.5);
+  for (let h = Math.max(12.0, st.dn - 1.8); h <= scanMax; h += 0.02) {
+    const elDeg = solar(h, lat, doy).el / D;
+    if (elDeg >= 1.2) {
+      const diff = Math.abs(elDeg - targetElDeg);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestH = h;
+      }
+    }
+  }
+  return bestH;
 }
 
 export function findNightMoonLighthouseAlignment(
@@ -496,6 +519,7 @@ export function frameParams(
     bow,
     lh,
     lhMode: s.lhMode,
+    lhStyle: s.lhStyle,
     lhFixedB,
     ship,
     night2: clamp((-elDeg + 0.5) / 5.5, 0, 1),

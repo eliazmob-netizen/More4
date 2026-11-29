@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -41,3 +44,11 @@ jobs:
         with:
           name: sea-and-sky-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+
+      - name: Publish APK to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: "Море и небо — APK #${{ github.run_number }}"
+          make_latest: true
+          files: app/build/outputs/apk/debug/*.apk

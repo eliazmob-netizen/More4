@@ -96,6 +96,12 @@ enum class LighthouseMode {
     FAST,
 }
 
+enum class LighthouseStyle(val id: String) {
+    COTTAGE("cottage"),
+    STRIPED("striped"),
+    STONE("stone"),
+}
+
 enum class WallpaperScrollMode {
     FIXED,
     PANORAMA,
@@ -161,6 +167,7 @@ data class SeaState(
     val bolt: Double = 0.5,
     val lhOn: Boolean = true,
     val lhMode: LighthouseMode = LighthouseMode.FAST,
+    val lhStyle: LighthouseStyle = LighthouseStyle.COTTAGE,
     val shipOn: Boolean = true,
     val selectedShipId: ShipId = ShipId.VINGILOT_LARGE,
     val shipRotationMode: ShipRotationMode = ShipRotationMode.SINGLE,
@@ -201,6 +208,7 @@ data class FrameParams(
     val bow: Double,
     val lh: Double,
     val lhMode: LighthouseMode = LighthouseMode.FAST,
+    val lhStyle: LighthouseStyle = LighthouseStyle.COTTAGE,
     val lhFixedB: Double = 0.0,
     val ship: Double,
     val night2: Double,

@@ -10,6 +10,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.simulation.ColorProfile
 import com.example.simulation.CustomPresetSlot
 import com.example.simulation.LighthouseMode
+import com.example.simulation.LighthouseStyle
 import com.example.simulation.PresetId
 import com.example.simulation.QualityMode
 import com.example.simulation.SeaState
@@ -49,6 +50,7 @@ data class SavedPreferences(
     val manualTimeHours: Double = 12.0,
     val lhOn: Boolean = true,
     val lhMode: LighthouseMode = LighthouseMode.FAST,
+    val lhStyle: LighthouseStyle = LighthouseStyle.COTTAGE,
     val shipOn: Boolean = true,
     val selectedShipId: ShipId = ShipId.VINGILOT_LARGE,
     val shipRotationMode: ShipRotationMode = ShipRotationMode.SINGLE,
@@ -101,6 +103,7 @@ class PreferencesRepository(private val context: Context) {
         val MANUAL_TIME = doublePreferencesKey("sea_manual_time")
         val LH_ON = booleanPreferencesKey("sea_lh_on")
         val LH_MODE = stringPreferencesKey("sea_lh_mode")
+        val LH_STYLE = stringPreferencesKey("sea_lh_style")
         val SHIP_ON = booleanPreferencesKey("sea_ship_on")
         val SELECTED_SHIP_ID = stringPreferencesKey("sea_selected_ship_id")
         val SHIP_ROTATION_MODE = stringPreferencesKey("sea_ship_rotation_mode")
@@ -137,6 +140,9 @@ class PreferencesRepository(private val context: Context) {
         val lhMode = prefs[Keys.LH_MODE]?.let { name ->
             LighthouseMode.entries.firstOrNull { it.name == name }
         } ?: LighthouseMode.FAST
+        val lhStyle = prefs[Keys.LH_STYLE]?.let { name ->
+            LighthouseStyle.entries.firstOrNull { it.name == name || it.id == name }
+        } ?: LighthouseStyle.COTTAGE
         val scrollMode = prefs[Keys.SCROLL_MODE]?.let { name ->
             WallpaperScrollMode.entries.firstOrNull { it.name == name }
         } ?: WallpaperScrollMode.FIXED
@@ -184,6 +190,7 @@ class PreferencesRepository(private val context: Context) {
             manualTimeHours = prefs[Keys.MANUAL_TIME] ?: 12.0,
             lhOn = prefs[Keys.LH_ON] ?: true,
             lhMode = lhMode,
+            lhStyle = lhStyle,
             shipOn = prefs[Keys.SHIP_ON] ?: true,
             selectedShipId = selectedShipId,
             shipRotationMode = shipRotationMode,
@@ -256,6 +263,7 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.MANUAL_TIME] = state.t
             prefs[Keys.LH_ON] = state.lhOn
             prefs[Keys.LH_MODE] = state.lhMode.name
+            prefs[Keys.LH_STYLE] = state.lhStyle.name
             prefs[Keys.SHIP_ON] = state.shipOn
             prefs[Keys.SELECTED_SHIP_ID] = state.selectedShipId.name
             prefs[Keys.SHIP_ROTATION_MODE] = state.shipRotationMode.name
@@ -353,6 +361,7 @@ class PreferencesRepository(private val context: Context) {
                 put("sunsetSymphony", state.sunsetSymphony)
                 put("lhOn", state.lhOn)
                 put("lhMode", state.lhMode.name)
+                put("lhStyle", state.lhStyle.name)
                 put("shipOn", state.shipOn)
                 put("birdsOn", state.birdsOn)
                 put("dropsOn", state.dropsOn)
@@ -398,6 +407,7 @@ class PreferencesRepository(private val context: Context) {
                     sunsetSymphony = o.optBoolean("sunsetSymphony", base.sunsetSymphony),
                     lhOn = o.optBoolean("lhOn", base.lhOn),
                     lhMode = LighthouseMode.entries.firstOrNull { it.name == o.optString("lhMode") } ?: base.lhMode,
+                    lhStyle = LighthouseStyle.entries.firstOrNull { it.name == o.optString("lhStyle") || it.id == o.optString("lhStyle") } ?: base.lhStyle,
                     shipOn = o.optBoolean("shipOn", base.shipOn),
                     birdsOn = o.optBoolean("birdsOn", base.birdsOn),
                     dropsOn = o.optBoolean("dropsOn", base.dropsOn),
