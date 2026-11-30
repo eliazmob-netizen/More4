@@ -15,10 +15,14 @@ precision mediump float;
 uniform vec2 uRes, uTilt;
 uniform float uTime, uCloud, uWind, uRain, uFog, uFlash, uMoonPh, uMoonL, uStar, uWDir, uStarRot, uBow, uBolt, uNight, uVivid, uSunsetStr;
 uniform float uNightShade, uNormBase, uLutHalfAz, uSingleScreen, uViewBoundX;
-uniform vec3 uObj, uLook, uLH, uCloudLayers;
+uniform vec3 uObj, uLook, uCloudLayers;
+uniform vec4 uLH;
 uniform vec3 uSun, uSunL, uSunD, uMoon, uAmb, uPole;
 uniform vec3 uSunsetGlow, uSunsetZenith, uSunsetCloudWarm, uSunsetCloudCool, uSunsetWaterGlint;
 uniform sampler2D uSky, uNrm;
+
+float safePow(float x, float p) { return pow(max(x, 1e-5), p); }
+float safeAtan(float y, float x) { return atan(y, abs(x) < 1e-5 ? (x < 0.0 ? -1e-5 : 1e-5) : x); }
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float hash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
@@ -45,10 +49,10 @@ float fbm(vec2 p) {
 
 vec3 lut(vec3 d) {
   float halfAz = max(uLutHalfAz, 0.35);
-  float az = clamp(atan(d.x, d.z), -halfAz, halfAz);
+  float az = clamp(safeAtan(d.x, d.z), -halfAz, halfAz);
   float el = asin(clamp(d.y, 0.0, 1.0));
   vec2 sz = vec2(64.0, 32.0);
-  vec2 tc = vec2(0.5 + az / (2.0 * halfAz), sqrt(el / 1.5707963)) * sz - 0.5;
+  vec2 tc = vec2(0.5 + az / (2.0 * halfAz), sqrt(max(el / 1.5707963, 0.0))) * sz - 0.5;
   vec2 i = floor(tc), fr = tc - i;
   fr = fr * fr * fr * (fr * (fr * 6.0 - 15.0) + 10.0);
   vec3 c = texture2D(uSky, (i + fr + 0.5) / sz).rgb + (hash(gl_FragCoord.xy * 1.31) - 0.5) / 170.0;
@@ -99,14 +103,18 @@ vec3 starField(vec3 rd) {
 vec3 milky(vec3 rd) {
   vec3 q = rotAxis(rd, uPole, uStarRot);
   float galCoord = dot(q, normalize(vec3(0.44, 0.18, 0.88)));
-  float band = exp(-pow(galCoord * 4.2, 2.0));
-  float wide = exp(-pow(galCoord * 2.1, 2.0));
-  vec2 muv = vec2(atan(q.x, q.z) * 2.4 + q.y * 1.8, galCoord * 6.0);
+  float g4 = galCoord * 4.2;
+  float g2 = galCoord * 2.1;
+  float band = exp(-(g4 * g4));
+  float wide = exp(-(g2 * g2));
+  vec2 muv = vec2(safeAtan(q.x, q.z) * 2.4 + q.y * 1.8, galCoord * 6.0);
   float cloudTex = fbm(muv * 1.9);
   float fineTex = fbm(muv * 4.8 + vec2(3.7, 1.9));
   // Dark cosmic dust rift down the center of the August Milky Way
-  float rift = exp(-pow((galCoord + (cloudTex - 0.5) * 0.09) * 16.0, 2.0));
-  float coreMask = clamp(0.45 + 0.75 * exp(-pow(q.y - 0.15, 2.0) * 3.0), 0.0, 1.2);
+  float rOff = (galCoord + (cloudTex - 0.5) * 0.09) * 16.0;
+  float rift = exp(-(rOff * rOff));
+  float qy = q.y - 0.15;
+  float coreMask = clamp(0.45 + 0.75 * exp(-(qy * qy) * 3.0), 0.0, 1.2);
   vec3 coreCol = vec3(0.92, 0.80, 0.66);
   vec3 armCol = vec3(0.48, 0.62, 0.96);
   vec3 col = mix(armCol, coreCol, band * 0.65 * coreMask);
@@ -151,21 +159,26 @@ vec3 skyBase(vec3 rd) {
     vec3 nightSky = mix(nightHorizon, nightZenith, smoothstep(0.0, 0.55, h));
     // Subtle silver-blue lunar atmospheric scatter near the Moon
     float moonCos = max(dot(rd, uMoon), 0.0);
-    nightSky += vec3(0.06, 0.09, 0.16) * (0.65 + 0.35 * nightTone) * pow(moonCos, 3.0) * uMoonL * (0.6 + 0.4 * uCloud);
+    nightSky += vec3(0.06, 0.09, 0.16) * (0.65 + 0.35 * nightTone) * safePow(moonCos, 3.0) * uMoonL * (0.6 + 0.4 * uCloud);
     c = max(c * mix(1.0, nightTone, 0.45 * uNight), nightSky * uNight * (1.0 - 0.35 * uSunsetStr));
   }
 
   if (uSunsetStr > 0.01) {
     float lum = max(dot(c, vec3(0.30, 0.59, 0.11)), 0.08);
-    float sDir = dot(normalize(vec3(rd.x, 0.0, rd.z) + vec3(0.0, 0.0, 1e-4)), normalize(vec3(uSun.x, 0.0, uSun.z) + vec3(0.0, 0.0, 1e-4)));
-    float towardSun = pow(clamp(sDir * 0.5 + 0.5, 0.0, 1.0), 1.6);
-    float antiSun = pow(clamp(-sDir * 0.5 + 0.5, 0.0, 1.0), 1.8);
+    vec2 rdH = vec2(rd.x, rd.z);
+    vec2 sunH = vec2(uSun.x, uSun.z);
+    vec2 rdDir = dot(rdH, rdH) > 1e-6 ? normalize(rdH) : vec2(0.0, 1.0);
+    vec2 sunDirH = dot(sunH, sunH) > 1e-6 ? normalize(sunH) : vec2(0.0, 1.0);
+    float sDir = dot(rdDir, sunDirH);
+    float towardSun = safePow(clamp(sDir * 0.5 + 0.5, 0.0, 1.0), 1.6);
+    float antiSun = safePow(clamp(-sDir * 0.5 + 0.5, 0.0, 1.0), 1.8);
     float lowBand = exp(-max(rd.y, 0.0) * 6.5);
-    float midBand = exp(-pow((max(rd.y, 0.0) - 0.11) * 7.5, 2.0));
+    float midDiff = (max(rd.y, 0.0) - 0.11) * 7.5;
+    float midBand = exp(-(midDiff * midDiff));
     float highBand = smoothstep(0.12, 0.68, max(rd.y, 0.0));
 
     float clearK = (1.0 - 0.55 * uRain) * (1.0 - 0.45 * uFog);
-    vec3 warmHaze = uSunsetGlow * (0.42 + 0.95 * pow(towardSun, 1.4)) * max(lum * 1.6, 0.24);
+    vec3 warmHaze = uSunsetGlow * (0.42 + 0.95 * safePow(towardSun, 1.4)) * max(lum * 1.6, 0.24);
     vec3 venusBelt = mix(uSunsetGlow, uSunsetZenith, 0.48) * vec3(1.12, 0.85, 1.08) * max(lum * 1.1, 0.14);
     vec3 zenithCol = uSunsetZenith * max(lum * 1.15, 0.11);
 
@@ -174,7 +187,7 @@ vec3 skyBase(vec3 rd) {
     c = mix(c, zenithCol, uSunsetStr * highBand * 0.38);
 
     float sunCos = max(dot(rd, uSun), 0.0);
-    float aureole = pow(sunCos, 16.0) * 0.14 + pow(sunCos, 85.0) * 0.24;
+    float aureole = safePow(sunCos, 16.0) * 0.14 + safePow(sunCos, 85.0) * 0.24;
     c += uSunsetGlow * aureole * uSunsetStr * (1.0 - 0.65 * uCloud) * clearK;
   }
 
@@ -249,15 +262,15 @@ vec4 clouds(vec3 rd) {
     float sunCos = max(dot(rd, uSun), 0.0);
     float edgeMask = smoothstep(0.05, 0.55, a) * (1.0 - 0.65 * thick);
     float lowAngle = smoothstep(0.45, 0.02, rd.y);
-    float rimGlow = clamp(lit * 0.65 + pow(sunCos, 3.5) * 0.75 + edgeMask * 0.45, 0.0, 1.35);
-    float bottomLight = lowAngle * (0.55 + 0.45 * pow(sunCos, 1.5)) * (1.0 - 0.52 * thick);
+    float rimGlow = clamp(lit * 0.65 + safePow(sunCos, 3.5) * 0.75 + edgeMask * 0.45, 0.0, 1.35);
+    float bottomLight = lowAngle * (0.55 + 0.45 * safePow(sunCos, 1.5)) * (1.0 - 0.52 * thick);
     float lightPower = max(sunLum, 0.32) * (1.0 - 0.48 * uRain);
 
     vec3 warmLit = uSunsetCloudWarm * (0.65 + 0.85 * rimGlow) * lightPower * (0.75 + 0.45 * bottomLight);
     vec3 coolShadow = uSunsetCloudCool * max(ambLum * 1.4, 0.16) * (0.75 + 0.35 * (1.0 - thick));
-    vec3 sunsetCloud = mix(coolShadow, warmLit, clamp(lit * 0.55 + bottomLight * 0.55 + pow(sunCos, 4.0) * 0.50, 0.0, 1.0));
+    vec3 sunsetCloud = mix(coolShadow, warmLit, clamp(lit * 0.55 + bottomLight * 0.55 + safePow(sunCos, 4.0) * 0.50, 0.0, 1.0));
 
-    float mieEdge = pow(sunCos, 8.0) * edgeMask * (1.0 - thick * 0.6) * (1.0 - 0.5 * uRain);
+    float mieEdge = safePow(sunCos, 8.0) * edgeMask * (1.0 - thick * 0.6) * (1.0 - 0.5 * uRain);
     sunsetCloud += uSunsetCloudWarm * mieEdge * 0.95;
 
     col = mix(col, sunsetCloud, clamp(uSunsetStr * 0.92, 0.0, 1.0));
@@ -270,16 +283,17 @@ vec4 clouds(vec3 rd) {
     float moonLit = clamp(0.55 + (f1 - dMoon) * 4.4, 0.0, 1.0);
     float moonCos = max(dot(rd, uMoon), 0.0);
     float thinEdge = (1.0 - thick * 0.72) * smoothstep(0.04, 0.45, a);
-    float silverRim = pow(moonCos, 4.5) * thinEdge * 0.85 + pow(moonCos, 18.0) * (1.0 - 0.45 * thick) * 1.05;
+    float silverRim = safePow(moonCos, 4.5) * thinEdge * 0.85 + safePow(moonCos, 18.0) * (1.0 - 0.45 * thick) * 1.05;
     vec3 nightBase = mix(vec3(0.018, 0.032, 0.072), vec3(0.052, 0.088, 0.165), moonLit * (1.0 - 0.45 * thick)) * nightTone;
     vec3 silverGlow = vec3(0.68, 0.82, 1.0) * (0.72 + 0.28 * nightTone) * (0.14 * moonLit + silverRim) * max(uMoonL, 0.25);
     vec3 nightCloud = nightBase + silverGlow;
 
     // Warm lighthouse atmospheric beam tint on low clouds near lighthouse
     if (uObj.x > 0.5) {
-      float ax = atan(rd.x, rd.z);
-      float du = abs(ax - uLH.x);
-      float beamSweep = uLH.y > 0.5 ? pow(max(sin(uTime * (uLH.y < 1.5 ? 0.25 : 0.7)), 0.0), 4.0) : 0.6;
+      float ax = safeAtan(rd.x, rd.z);
+      float isCot = step(uLH.w, 0.5);
+      float du = abs(ax - (uLH.x - 0.0055 * isCot));
+      float beamSweep = uLH.y > 0.5 ? safePow(max(sin(uTime * (uLH.y < 1.5 ? 0.25 : 0.7)), 0.0), 4.0) : 0.6;
       float lhHalo = exp(-du * du * 42.0) * smoothstep(0.32, 0.02, rd.y) * (0.25 + 0.75 * beamSweep);
       nightCloud += vec3(1.0, 0.78, 0.42) * lhHalo * 0.18 * (1.0 - 0.5 * thick);
     }
@@ -308,14 +322,15 @@ vec3 sky(vec3 rd, bool disk) {
   vec3 moonContrib = vec3(0.0);
   if (uMoon.y > -0.12) {
     float R = 0.048;
-    vec3 t1 = normalize(cross(vec3(0.0, 1.0, 0.0), uMoon));
+    vec3 mCross = cross(vec3(0.0, 1.0, 0.0), uMoon);
+    vec3 t1 = normalize(dot(mCross, mCross) < 1e-6 ? vec3(1.0, 0.0, 0.0) : mCross);
     vec3 t2 = cross(uMoon, t1);
     vec2 l = vec2(dot(rd, t1), dot(rd, t2)) / R;
     float r2 = dot(l, l);
     if (dot(rd, uMoon) > 0.0) {
       float a = 6.2831853 * uMoonPh;
       if (r2 < 1.0) {
-        vec3 n = vec3(l.x, l.y, sqrt(1.0 - r2));
+        vec3 n = vec3(l.x, l.y, sqrt(max(1.0 - r2, 0.0)));
         float lam = dot(n, vec3(sin(a), 0.08, -cos(a)));
         float maria = fbm(l * 2.3 + vec2(1.8, 4.2));
         float craters = fbm(l * 8.5 + vec2(6.1, 2.3));
@@ -323,7 +338,7 @@ vec3 sky(vec3 rd, bool disk) {
         float alb = (0.46 + 0.42 * smoothstep(0.28, 0.72, maria)) * (0.82 + 0.18 * craters) * (0.9 + 0.1 * micro);
         float litFace = smoothstep(-0.08, 0.28, lam);
         float earthshine = 0.075;
-        float limb = smoothstep(1.0, 0.92, sqrt(r2));
+        float limb = smoothstep(1.0, 0.92, sqrt(max(r2, 0.0)));
         moonContrib += vec3(1.0, 0.97, 0.90) * ((litFace * 2.6 + earthshine) * alb) * uMoonL * limb;
       }
       // Crisp inner bloom + wide silver-blue atmospheric corona
@@ -355,7 +370,7 @@ vec3 sky(vec3 rd, bool disk) {
     float limb = smoothstep(edgeOut, 0.99997, sunDot);
     vec3 sunsetSunCore = mix(uSunsetGlow * vec3(1.25, 0.68, 0.24), vec3(1.0, 0.95, 0.78), limb);
     vec3 pureSun = mix(uSunD * 0.09, sunsetSunCore * 2.9, uSunsetStr);
-    float corona = pow(max(sunDot, 0.0), 220.0) * 0.55 + pow(max(sunDot, 0.0), 34.0) * 0.14 * uSunsetStr;
+    float corona = safePow(max(sunDot, 0.0), 220.0) * 0.55 + safePow(max(sunDot, 0.0), 34.0) * 0.14 * uSunsetStr;
     vec3 diskCol = pureSun * s + mix(uSunL, uSunsetGlow, uSunsetStr * 0.8) * corona * (1.0 - 0.55 * uRain);
     float sunVis = (1.0 - cl.a * 0.76) * up;
     c = mix(c, c + diskCol, sunVis);
@@ -364,11 +379,12 @@ vec3 sky(vec3 rd, bool disk) {
   {
     float sa = dot(rd, uSun);
     if (sa > 0.35 && uSun.y > -0.04) {
-      vec3 t1 = normalize(cross(vec3(0.0, 1.0, 0.0), uSun));
+      vec3 sCross = cross(vec3(0.0, 1.0, 0.0), uSun);
+      vec3 t1 = normalize(dot(sCross, sCross) < 1e-6 ? vec3(1.0, 0.0, 0.0) : sCross);
       vec3 t2 = cross(uSun, t1);
-      float an = atan(dot(rd, t2), dot(rd, t1));
+      float an = safeAtan(dot(rd, t2), dot(rd, t1));
       float ray = fbm(vec2(an * 6.0, uTime * 0.02)) * fbm(vec2(an * 13.0 + 4.0, uTime * 0.03));
-      float k = pow(max(sa, 0.0), 7.0) * smoothstep(0.2, 0.75, uCloud) * (1.0 - 0.35 * uCloud) * smoothstep(-0.04, 0.2, uSun.y) * (1.0 - smoothstep(0.55, 0.9, uSun.y));
+      float k = safePow(max(sa, 0.0), 7.0) * smoothstep(0.2, 0.75, uCloud) * (1.0 - 0.35 * uCloud) * smoothstep(-0.04, 0.2, uSun.y) * (1.0 - smoothstep(0.55, 0.9, uSun.y));
       vec3 rayCol = mix(uSunL, uSunsetGlow * 1.2, uSunsetStr * 0.65);
       c += rayCol * ray * k * 0.55 * (0.4 + 0.6 * (1.0 - cl.a));
     }
@@ -405,68 +421,160 @@ vec4 objects(vec3 rd, out vec3 glow) {
   if (uSingleScreen > 0.5 && abs(uLH.x) > uViewBoundX + 0.32) {
     return vec4(0.0);
   }
-  float ax = atan(rd.x, rd.z), ay = asin(clamp(rd.y, -1.0, 1.0));
+  float ax = safeAtan(rd.x, rd.z), ay = asin(clamp(rd.y, -1.0, 1.0));
   float pa = 1.3 / (max(uNormBase, 2.0) * 1.15);
   vec3 col = vec3(0.0);
   float al = 0.0;
-  float la = atan(uSun.x, uSun.z);
-  vec3 hzc = skyBase(normalize(vec3(rd.x, 0.012, max(abs(rd.z), 0.1))));
-  {
-    float u = ax - uLH.x;
-    if (abs(u) < 0.22 && ay < 0.16 && ay > -0.03) {
-      float by = -0.0025, h = 0.07, w0 = 0.0072, w1 = 0.0048;
-      float ux = abs(u) / 0.05;
-      float isl = by + 0.0085 * pow(max(1.0 - ux * ux, 0.0), 1.6) * (0.85 + 0.3 * noise(vec2(u * 160.0, 2.0)));
-      float ti = (ay - (by + 0.007)) / h;
-      float tw = mix(w0, w1, clamp(ti, 0.0, 1.0));
-      float nx = clamp(u / max(tw, 1e-4), -1.0, 1.0);
-      float lam = clamp(nx * sin(la - uLH.x) + sqrt(1.0 - nx * nx) * cos(la - uLH.x) * 0.7 + 0.15, 0.0, 1.0);
-      vec3 lit = uAmb * 2.2 + mix(uSunL, uSunsetGlow * 1.1, uSunsetStr * 0.45) * lam * 0.55 + vec3(0.04, 0.07, 0.13) * uNight;
-      float aI = smoothstep(-pa, pa, isl - ay) * smoothstep(-pa, pa, ay + 0.0018) * step(abs(u), 0.05);
-      col = vec3(0.11, 0.1, 0.085) * (uAmb * 2.4 + uSunL * 0.45 * (0.3 + 0.7 * lam) + vec3(0.06, 0.09, 0.14) * uNight);
-      al = aI;
-      float inT = smoothstep(-pa, pa, tw - abs(u)) * step(-0.02, ti) * step(ti, 1.0);
-      float band = step(0.42, ti) * step(ti, 0.58);
-      vec3 tc = mix(vec3(0.9, 0.88, 0.84), vec3(0.75, 0.12, 0.1), band) * lit * (0.6 + 0.4 * (1.0 - abs(nx) * 0.5));
-      col = mix(col, tc, inT);
-      al = max(al, inT);
-      float inG = smoothstep(-pa, pa, 0.0075 - abs(u)) * step(0.97, ti) * step(ti, 1.02);
-      col = mix(col, vec3(0.05) * lit, inG);
-      al = max(al, inG);
-      float inL = smoothstep(-pa, pa, 0.0036 - abs(u)) * step(1.02, ti) * step(ti, 1.12);
-      col = mix(col, mix(vec3(0.04, 0.05, 0.07) * lit, vec3(1.0, 0.82, 0.45) * (2.0 + uNight * 30.0), uNight), inL);
-      al = max(al, inL);
-      float ry = ti - 1.12;
-      float inR = smoothstep(-pa, pa, 0.0058 * (1.0 - ry / 0.09) - abs(u)) * step(0.0, ry) * step(ry, 0.09);
-      col = mix(col, vec3(0.55, 0.08, 0.07) * lit, inR);
-      al = max(al, inR);
-      col = mix(col, hzc * (1.0 + 0.3 * uFog), 0.36);
+  float la = safeAtan(uSun.x, uSun.z);
+  float isCottage = step(uLH.w, 0.5);
+  float isStriped = step(0.5, uLH.w) * step(uLH.w, 1.5);
+  float towerShift = -0.0055 * isCottage;
+  float u = ax - uLH.x;
+  float ut = u - towerShift;
+  float duskWin = clamp(max(uNight, uSunsetStr * 0.72), 0.0, 1.0);
+  if (abs(u) < 0.22 && ay < 0.16 && ay > -0.03) {
+    vec3 hzc = skyBase(normalize(vec3(rd.x, 0.012, max(abs(rd.z), 0.1))));
+    float by = -0.0025, h = 0.072;
+    float w0 = mix(0.0074, 0.0082, step(1.5, uLH.w));
+    float w1 = mix(0.0046, 0.0052, step(1.5, uLH.w));
+    float islSpan = mix(0.052, 0.068, isCottage);
+    float ux = abs(u) / islSpan;
+    float crag = 0.78 + 0.26 * noise(vec2(u * 140.0, 1.7)) + 0.18 * noise(vec2(u * 340.0, 5.3));
+    float sb1 = (u + 0.034) / 0.013;
+    float sb2 = (u - 0.038) / 0.014;
+    float sideBoulder = exp(-(sb1 * sb1)) * 0.0042 + exp(-(sb2 * sb2)) * 0.0045;
+    float isl = by + (mix(0.0085, 0.0102, isCottage) * safePow(max(1.0 - ux * ux, 0.0), 1.45) + sideBoulder * isCottage) * crag;
+    float ti = (ay - (by + 0.007)) / h;
+    float tw = mix(w0, w1, clamp(ti, 0.0, 1.0));
+    float nx = clamp(ut / max(tw, 1e-4), -1.0, 1.0);
+    float lam = clamp(nx * sin(la - uLH.x) + sqrt(max(1.0 - nx * nx, 0.0)) * cos(la - uLH.x) * 0.72 + 0.18, 0.0, 1.0);
+    vec3 sunTint = mix(uSunL, uSunsetGlow * 1.12, uSunsetStr * 0.48);
+    vec3 lit = uAmb * 2.2 + sunTint * lam * 0.58 + vec3(0.04, 0.07, 0.13) * uNight;
+    float rockTex = noise(vec2(u * 380.0, ay * 480.0));
+    float wetBand = 1.0 - smoothstep(by - 0.0005, by + 0.0030, ay);
+    float aI = smoothstep(-pa, pa, isl - ay) * smoothstep(-pa, pa, ay + 0.0018) * step(abs(u), islSpan);
+    vec3 rockDry = mix(vec3(0.095, 0.090, 0.084), vec3(0.195, 0.175, 0.152), rockTex);
+    vec3 rockLit = mix(rockDry, vec3(0.045, 0.048, 0.052), wetBand * 0.6) * (uAmb * 2.3 + uSunL * 0.46 * (0.32 + 0.68 * lam) + vec3(0.06, 0.09, 0.15) * uNight);
+    float sfD = (ay - (by + 0.0004)) / 0.0011;
+    float shoreFoam = exp(-(sfD * sfD)) * step(abs(u), islSpan * 0.92) * (0.45 + 0.55 * noise(vec2(u * 240.0, uTime * 0.4)));
+    col = mix(rockLit, vec3(0.62, 0.68, 0.74) * (uAmb * 1.8 + sunTint * 0.35 + vec3(0.14, 0.18, 0.24) * uMoonL), shoreFoam * 0.42);
+    al = aI;
+
+    if (isCottage > 0.5) {
+      float uc = u - 0.0112;
+      float cw = 0.0124;
+      float cyBase = by + 0.0042;
+      float cyRoof = by + 0.0246;
+      float inWall = smoothstep(-pa, pa, cw - abs(uc)) * step(cyBase, ay) * step(ay, cyRoof);
+      float mason = noise(vec2(uc * 420.0, ay * 520.0));
+      vec3 wallBase = mix(vec3(0.84, 0.80, 0.72), vec3(0.93, 0.90, 0.83), mason);
+      float stonePlinthC = 1.0 - smoothstep(cyBase + 0.0032, cyBase + 0.0054, ay);
+      vec3 wallCol = mix(wallBase, vec3(0.32, 0.30, 0.28), stonePlinthC) * (lit * (0.72 + 0.28 * lam));
+      float eaveShade = 1.0 - 0.28 * smoothstep(cyRoof - 0.0022, cyRoof, ay);
+      wallCol *= eaveShade;
+      float dW1 = abs(uc + 0.0026);
+      float dW2 = abs(uc - 0.0054);
+      float wyMid = by + 0.0156;
+      float dyWin = abs(ay - wyMid);
+      float winFrame = max(smoothstep(-pa, pa, 0.0021 - dW1), smoothstep(-pa, pa, 0.0021 - dW2)) * smoothstep(-pa, pa, 0.0038 - dyWin);
+      float winGlass = max(smoothstep(-pa, pa, 0.0015 - dW1), smoothstep(-pa, pa, 0.0015 - dW2)) * smoothstep(-pa, pa, 0.0031 - dyWin);
+      vec3 glassDay = vec3(0.10, 0.14, 0.18) * lit;
+      vec3 glassLit = vec3(1.0, 0.78, 0.36) * (1.2 + duskWin * 3.4);
+      wallCol = mix(wallCol, vec3(0.18, 0.16, 0.14) * lit, winFrame);
+      wallCol = mix(wallCol, mix(glassDay, glassLit, clamp(duskWin * 1.15, 0.0, 1.0)), winGlass);
+      col = mix(col, wallCol, inWall);
+      al = max(al, inWall);
+
+      float roofHalf = 0.0144;
+      float rSlope = 0.0106 * max(0.0, 1.0 - abs(uc) / roofHalf);
+      float roofTop = cyRoof + rSlope;
+      float inRoof = step(cyRoof - 0.0010, ay) * smoothstep(-pa, pa, roofTop - ay) * smoothstep(-pa, pa, roofHalf - abs(uc));
+      float inChim = smoothstep(-pa, pa, 0.0016 - abs(uc - 0.0068)) * step(cyRoof + 0.0028, ay) * step(ay, cyRoof + 0.0138);
+      float chimCap = smoothstep(-pa, pa, 0.0021 - abs(uc - 0.0068)) * step(cyRoof + 0.0124, ay) * step(ay, cyRoof + 0.0142);
+      vec3 chimCol = mix(vec3(0.26, 0.23, 0.21), vec3(0.16, 0.15, 0.14), chimCap) * lit;
+      col = mix(col, chimCol, max(inChim, chimCap));
+      al = max(al, max(inChim, chimCap));
+      float slateTex = 0.88 + 0.22 * noise(vec2(uc * 520.0, ay * 600.0));
+      float eaveEdge = step(ay, cyRoof + 0.0012);
+      vec3 rCol = mix(vec3(0.14, 0.16, 0.20) * slateTex, vec3(0.06, 0.07, 0.09), eaveEdge) * lit;
+      col = mix(col, rCol, inRoof);
+      al = max(al, inRoof);
     }
-    if (uNight > 0.01) {
-      float u2 = ax - uLH.x, ayl = -0.0025 + 0.007 + 0.07 * 1.07, dy = ay - ayl;
-      glow += vec3(1.0, 0.8, 0.5) * exp(-(u2 * u2 + dy * dy) / (0.0085 * 0.0085)) * uNight * 5.0;
-      if (uLH.y > 0.5) {
-        float spd = uLH.y < 1.5 ? 0.25 : 0.7;
-        for (int i = 0; i < 2; i++) {
-          float b = uTime * spd + float(i) * 3.14159;
-          float d = cos(b), sn = sin(b);
-          float along = u2 / (d * 0.7 + (d < 0.0 ? -0.03 : 0.03));
-          float vis = smoothstep(-0.4, 0.2, sn) * step(0.0, along) * step(along, 1.2);
-          float wd = 0.004 + 0.012 * along * along;
-          glow += vec3(1.0, 0.9, 0.65) * vis * exp(-pow(dy / wd, 2.0)) * (1.0 - along * 0.8) * uNight * 1.35;
-        }
-        float fl = pow(max(sin(uTime * spd), 0.0), 24.0) + pow(max(-sin(uTime * spd), 0.0), 24.0);
-        glow += vec3(1.0, 0.85, 0.6) * exp(-(u2 * u2 + dy * dy) / (0.03 * 0.03)) * fl * uNight * 4.0;
-      } else {
-        float b = uLH.z;
+
+    float inT = smoothstep(-pa, pa, tw - abs(ut)) * step(-0.02, ti) * step(ti, 1.0);
+    float cylShade = 0.56 + 0.44 * (1.0 - abs(nx) * 0.58);
+    float masonry = noise(vec2(nx * 14.0, ti * 48.0));
+    vec3 tc;
+    if (isCottage > 0.5) {
+      float basePlinth = 1.0 - smoothstep(0.11, 0.17, ti);
+      float topCollar = step(0.89, ti);
+      vec3 whiteStone = mix(vec3(0.86, 0.84, 0.79), vec3(0.95, 0.93, 0.89), masonry);
+      vec3 baseStone = vec3(0.38, 0.36, 0.34);
+      tc = mix(mix(whiteStone, baseStone, basePlinth), vec3(0.20, 0.22, 0.26), topCollar) * lit * cylShade;
+      float slitW = step(abs(ut), 0.0009) * (step(0.42, ti) * step(ti, 0.49) + step(0.66, ti) * step(ti, 0.73));
+      tc = mix(tc, mix(vec3(0.13, 0.16, 0.19) * lit, vec3(1.0, 0.78, 0.40) * (0.9 + duskWin * 2.2), duskWin), clamp(slitW, 0.0, 1.0));
+    } else if (isStriped > 0.5) {
+      float band = step(0.40, ti) * step(ti, 0.58);
+      tc = mix(vec3(0.90, 0.88, 0.84), vec3(0.76, 0.12, 0.10), band) * lit * cylShade;
+    } else {
+      float mortar = smoothstep(0.06, 0.22, abs(fract(ti * 17.0) - 0.5));
+      tc = mix(vec3(0.34, 0.33, 0.31), vec3(0.58, 0.54, 0.48), masonry * mortar) * lit * cylShade;
+      float door = step(abs(ut), 0.0022) * step(0.0, ti) * step(ti, 0.16);
+      tc = mix(tc, vec3(0.12, 0.10, 0.09) * lit, door);
+    }
+    col = mix(col, tc, inT);
+    al = max(al, inT);
+    float galW = mix(0.0075, 0.0078, isCottage);
+    float inG = smoothstep(-pa, pa, galW - abs(ut)) * step(0.97, ti) * step(ti, 1.02);
+    float inRail = smoothstep(-pa, pa, galW - abs(ut)) * step(1.02, ti) * step(ti, 1.05) * step(0.45, abs(cos(ut * 2200.0))) * isCottage;
+    col = mix(col, vec3(0.06, 0.07, 0.09) * lit, max(inG, inRail));
+    al = max(al, max(inG, inRail));
+    float lanGlow = clamp(max(uNight, uSunsetStr * 0.42), 0.0, 1.0);
+    float inL = smoothstep(-pa, pa, 0.0038 - abs(ut)) * step(1.02, ti) * step(ti, 1.125);
+    float cage = step(0.72, abs(sin(ut * 980.0))) * isCottage;
+    vec3 lanGlass = mix(vec3(0.05, 0.07, 0.09) * lit, vec3(1.0, 0.84, 0.46) * (2.1 + uNight * 30.0), lanGlow);
+    col = mix(col, mix(lanGlass, vec3(0.08, 0.09, 0.11) * lit, cage * 0.65), inL);
+    al = max(al, inL);
+    float ry = ti - 1.125;
+    float roofPeak = mix(0.09, 0.105, isCottage);
+    float inR = smoothstep(-pa, pa, 0.0060 * (1.0 - ry / roofPeak) - abs(ut)) * step(0.0, ry) * step(ry, roofPeak);
+    float inSpire = smoothstep(-pa, pa, 0.00055 - abs(ut)) * step(roofPeak * 0.85, ry) * step(ry, roofPeak + 0.036) * isCottage;
+    vec3 roofCol = isStriped > 0.5 ? vec3(0.55, 0.08, 0.07) : vec3(0.12, 0.14, 0.17);
+    col = mix(col, roofCol * lit, max(inR, inSpire));
+    al = max(al, max(inR, inSpire));
+    float hazeAmt = mix(0.14, 0.44, uFog);
+    col = mix(col, hzc * (1.0 + 0.3 * uFog), hazeAmt);
+  }
+  if (duskWin > 0.02 && isCottage > 0.5) {
+    float uc1 = u - 0.0086, uc2 = u - 0.0166, dyw = ay - (-0.0025 + 0.0156);
+    glow += vec3(1.0, 0.74, 0.34) * (exp(-(uc1 * uc1 + dyw * dyw) / (0.0052 * 0.0052)) + exp(-(uc2 * uc2 + dyw * dyw) / (0.0052 * 0.0052))) * duskWin * 0.58;
+  }
+  if (uNight > 0.01) {
+    float u2 = ut, ayl = -0.0025 + 0.007 + 0.072 * 1.072, dy = ay - ayl;
+    glow += vec3(1.0, 0.8, 0.5) * exp(-(u2 * u2 + dy * dy) / (0.0085 * 0.0085)) * uNight * 5.0;
+    if (uLH.y > 0.5) {
+      float spd = uLH.y < 1.5 ? 0.25 : 0.7;
+      for (int i = 0; i < 2; i++) {
+        float b = uTime * spd + float(i) * 3.14159;
         float d = cos(b), sn = sin(b);
         float along = u2 / (d * 0.7 + (d < 0.0 ? -0.03 : 0.03));
         float vis = smoothstep(-0.4, 0.2, sn) * step(0.0, along) * step(along, 1.2);
         float wd = 0.004 + 0.012 * along * along;
-        glow += vec3(1.0, 0.9, 0.65) * vis * exp(-pow(dy / wd, 2.0)) * (1.0 - along * 0.8) * uNight * 1.45;
-        float fl = pow(max(sn, 0.0), 24.0);
-        glow += vec3(1.0, 0.85, 0.6) * exp(-(u2 * u2 + dy * dy) / (0.03 * 0.03)) * fl * uNight * 4.0;
+        float dyw = dy / wd;
+        glow += vec3(1.0, 0.9, 0.65) * vis * exp(-(dyw * dyw)) * (1.0 - along * 0.8) * uNight * 1.35;
       }
+      float fl = safePow(max(sin(uTime * spd), 0.0), 24.0) + safePow(max(-sin(uTime * spd), 0.0), 24.0);
+      glow += vec3(1.0, 0.85, 0.6) * exp(-(u2 * u2 + dy * dy) / (0.03 * 0.03)) * fl * uNight * 4.0;
+    } else {
+      float b = uLH.z;
+      float d = cos(b), sn = sin(b);
+      float along = u2 / (d * 0.7 + (d < 0.0 ? -0.03 : 0.03));
+      float vis = smoothstep(-0.4, 0.2, sn) * step(0.0, along) * step(along, 1.2);
+      float wd = 0.004 + 0.012 * along * along;
+      float dyw = dy / wd;
+      glow += vec3(1.0, 0.9, 0.65) * vis * exp(-(dyw * dyw)) * (1.0 - along * 0.8) * uNight * 1.45;
+      float fl = safePow(max(sn, 0.0), 24.0);
+      glow += vec3(1.0, 0.85, 0.6) * exp(-(u2 * u2 + dy * dy) / (0.03 * 0.03)) * fl * uNight * 4.0;
     }
   }
   return vec4(col, al);
@@ -491,7 +599,7 @@ float swell(vec2 p, out vec2 gr) {
 }
 
 vec3 sea(vec3 ro, vec3 rd) {
-  float t = ro.y / (-rd.y);
+  float t = ro.y / max(-rd.y, 1e-4);
   vec2 gr;
   if (t < 500.0) {
     int maxSteps = (uSingleScreen > 0.5 && t > 90.0) ? 2 : 3;
@@ -499,7 +607,7 @@ vec3 sea(vec3 ro, vec3 rd) {
       if (i >= maxSteps) break;
       vec3 p = ro + rd * t;
       float h = swell(p.xz, gr);
-      t += (p.y - h) / (-rd.y) * 0.9;
+      t += (p.y - h) / max(-rd.y, 1e-4) * 0.9;
     }
   }
   t = clamp(t, 0.0, 6000.0);
@@ -516,7 +624,7 @@ vec3 sea(vec3 ro, vec3 rd) {
 
   vec3 r = reflect(rd, n);
   r.y = abs(r.y);
-  float F = 0.02 + 0.98 * pow(clamp(1.0 - dot(n, -rd), 0.0, 1.0), 5.0);
+  float F = 0.02 + 0.98 * safePow(clamp(1.0 - dot(n, -rd), 0.0, 1.0), 5.0);
 
   // Reflect complete sky, clouds, sunset glow & night stars/moon
   vec3 refl = sky(r, false);
@@ -527,9 +635,9 @@ vec3 sea(vec3 ro, vec3 rd) {
   // Solar & sunset glitter path across ocean wave facets
   float cloudOcc = 1.0 - uCloud * 0.70;
   float sunRefl = max(dot(r, uSun), 0.0);
-  float sharpGlint = pow(sunRefl, 760.0);
-  float mediumPath = pow(sunRefl, 54.0);
-  float broadSheen = pow(sunRefl, 10.0) * uSunsetStr;
+  float sharpGlint = safePow(sunRefl, 760.0);
+  float mediumPath = safePow(sunRefl, 54.0);
+  float broadSheen = safePow(sunRefl, 10.0) * uSunsetStr;
   vec3 glintCol = mix(uSunL, uSunsetWaterGlint, uSunsetStr * 0.78);
   refl += uSunD * 0.014 * sharpGlint * cloudOcc;
   refl += glintCol * (0.28 * mediumPath + 0.22 * broadSheen) * cloudOcc * (1.0 - 0.55 * uRain);
@@ -537,9 +645,9 @@ vec3 sea(vec3 ro, vec3 rd) {
   // Lunar glitter path ("лунная дорожка") across ocean wave facets!
   if (uMoonL > 0.02 && uMoon.y > -0.08) {
     float moonRefl = max(dot(r, uMoon), 0.0);
-    float mSharp = pow(moonRefl, 620.0);
-    float mPath = pow(moonRefl, 48.0);
-    float mBroad = pow(moonRefl, 10.0);
+    float mSharp = safePow(moonRefl, 620.0);
+    float mPath = safePow(moonRefl, 48.0);
+    float mBroad = safePow(moonRefl, 10.0);
     float mVis = uMoonL * (1.0 - uCloud * 0.56) * (1.0 - 0.55 * uRain);
     vec3 moonSparkleCol = vec3(0.84, 0.92, 1.0);
     refl += moonSparkleCol * (1.55 * mSharp + 0.58 * mPath + 0.20 * mBroad) * mVis;
@@ -622,7 +730,7 @@ void main() {
   }
   c *= 1.0 - 0.4 * uRain * smoothstep(0.45, 1.0, uWind);
   c = filmicTone(c);
-  c = pow(c, vec3(1.0 / 2.2));
+  c = pow(max(c, vec3(1e-5)), vec3(1.0 / 2.2));
   c += vec3(0.8, 0.85, 0.95) * rainL(uv) * uRain * 0.55;
 
   if (uVivid > 0.5) {
@@ -653,6 +761,7 @@ uniform vec4 uShipReflect;
 uniform float uTime, uRain, uFog, uDrops;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float safeAtan(float y, float x) { return atan(y, abs(x) < 1e-5 ? (x < 0.0 ? -1e-5 : 1e-5) : x); }
 
 vec3 bicubic(vec2 uv) {
   vec2 tc = uv * uSceneRes, tc1 = floor(tc - 0.5) + 0.5, f = tc - tc1;
@@ -669,8 +778,8 @@ vec3 bicubic(vec2 uv) {
 
 vec4 dropShape(vec2 p, vec2 c, vec2 rad, float seed, out float caus) {
   vec2 q = (p - c) / rad;
-  float an = atan(q.y, q.x);
-  float wob = 1.0 + 0.1 * sin(3.0 * an + seed * 6.0) + 0.06 * sin(5.0 * an + seed * 11.0);
+  float an = safeAtan(q.y, q.x);
+  float wob = max(1.0 + 0.1 * sin(3.0 * an + seed * 6.0) + 0.06 * sin(5.0 * an + seed * 11.0), 0.5);
   float r = length(q) / wob;
   float inside = smoothstep(1.0, 0.88, r);
   vec2 off = -q * rad * (1.5 + 0.9 * r * r) * inside;

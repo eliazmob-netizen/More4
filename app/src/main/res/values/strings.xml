@@ -58,6 +58,14 @@
     <string name="quality_max">Максимум</string>
     <string name="tab_main">Основное</string>
     <string name="tab_ships">Корабли</string>
+    <string name="tab_lighthouse">Маяки</string>
+    <string name="lighthouse_style_title">Вариант маяка</string>
+    <string name="lh_style_cottage">Маяк с домиком</string>
+    <string name="lh_style_cottage_desc">Белая башня, жилой домик со светлыми окнами и скалистый берег</string>
+    <string name="lh_style_striped">Полосатый</string>
+    <string name="lh_style_striped_desc">Классический береговой маяк с алой полосой и красным куполом</string>
+    <string name="lh_style_stone">Каменный</string>
+    <string name="lh_style_stone_desc">Старинный тёсаный маяк из серого гранита</string>
     <string name="ships_show_mode_title">Показ кораблей</string>
     <string name="ship_mode_single">Один</string>
     <string name="ship_mode_random">Все подряд</string>

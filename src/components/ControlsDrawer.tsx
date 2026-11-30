@@ -6,6 +6,7 @@ import {
   Compass,
   Crosshair,
   Layers,
+  Lightbulb,
   Minus,
   Moon,
   Plus,
@@ -24,6 +25,7 @@ import {
   type ColorProfile,
   type FpsStats,
   type LighthouseMode,
+  type LighthouseStyle,
   type QualityMode,
   type SeaState,
   type ShipQuality,
@@ -33,6 +35,7 @@ import {
   type WallpaperScrollMode,
   type WeatherPreset,
 } from '../simulation/types';
+import { LighthousePreviewThumb } from './LighthousePreviewThumb';
 import { ShipPreviewThumb } from './ShipPreviewThumb';
 
 export const WEATHER_PRESETS: WeatherPreset[] = [
@@ -152,7 +155,7 @@ export function ControlsDrawer({
   onCityQueryChange,
   onSearchCity,
 }: ControlsDrawerProps) {
-  const [activeTab, setActiveTab] = useState<'sunset' | 'weather' | 'ships' | 'scene'>('sunset');
+  const [activeTab, setActiveTab] = useState<'sunset' | 'weather' | 'ships' | 'lighthouse' | 'scene'>('sunset');
 
   const mainSectionClass =
     'space-y-2.5 rounded-2xl border border-sky-200/26 bg-[#0b1b32]/97 p-3.5 shadow-md';
@@ -274,12 +277,13 @@ export function ControlsDrawer({
             </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-1.5 border-b border-white/16 bg-[#081425] p-2">
+          <div className="grid grid-cols-5 gap-1.5 border-b border-white/16 bg-[#081425] p-2">
             {(
               [
                 ['sunset', 'Закаты'],
                 ['weather', 'Погода'],
                 ['ships', 'Корабли'],
+                ['lighthouse', 'Маяки'],
                 ['scene', 'Сцена'],
               ] as const
             ).map(([id, label]) => (
@@ -730,6 +734,99 @@ export function ControlsDrawer({
               </>
             )}
 
+            {activeTab === 'lighthouse' && (
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div className={mainSectionClass}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={mainHeadingClass}>Вариант маяка</span>
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-200">
+                      <input
+                        type="checkbox"
+                        checked={seaState.lhOn}
+                        onChange={(e) => onUpdateState({ lhOn: e.target.checked })}
+                        className="accent-amber-500"
+                      />
+                      <span>Маяк включён</span>
+                    </label>
+                  </div>
+
+                  <div className="space-y-2">
+                    {(
+                      [
+                        ['cottage', 'Маяк с домиком', 'Белая башня с галереей, домик смотрителя с двумя окнами и трубой'],
+                        ['striped', 'Полосатый', 'Классический красно-белый прибрежный маяк'],
+                        ['stone', 'Каменный', 'Древняя скальная башня из тесаного камня'],
+                      ] as [LighthouseStyle, string, string][]
+                    ).map(([styleId, title, desc]) => {
+                      const isSelected = seaState.lhStyle === styleId;
+                      return (
+                        <button
+                          key={styleId}
+                          type="button"
+                          onClick={() => onUpdateState({ lhStyle: styleId, lhOn: true })}
+                          className={`flex w-full items-center gap-3 rounded-xl border p-2.5 text-left transition ${
+                            isSelected
+                              ? 'border-sky-300/70 bg-[#142c4c]'
+                              : 'border-white/14 bg-white/[0.04] hover:border-white/25 hover:bg-white/[0.08]'
+                          }`}
+                        >
+                          <LighthousePreviewThumb
+                            style={styleId}
+                            className="h-14 w-24 shrink-0 rounded-lg border border-white/10"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-xs font-bold text-white">{title}</p>
+                            <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-300/80">
+                              {desc}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className={mainSectionClass}>
+                  <div className="flex items-center gap-2">
+                    <Lightbulb className="h-4 w-4 text-amber-300" />
+                    <span className={mainHeadingClass}>Режим луча</span>
+                  </div>
+
+                  <div className={subGroupClass}>
+                    <span className="block text-[11px] font-semibold text-slate-300">
+                      Вращение прожектора
+                    </span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          ['fixed', 'Фикс'],
+                          ['slow', 'Медленно'],
+                          ['fast', 'Быстро'],
+                        ] as [LighthouseMode, string][]
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => onUpdateState({ lhMode: id })}
+                          className={`rounded-lg py-2 text-xs font-semibold transition whitespace-nowrap ${
+                            seaState.lhMode === id
+                              ? 'bg-amber-400 text-slate-950'
+                              : 'border border-white/12 bg-white/[0.05] text-slate-200 hover:bg-white/12'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] leading-snug text-slate-300/80">
+                    Маяк стоит на каменной гряде в правой части кадра. В сумерки и ночью зажигаются фонарь и тёплые окна домика.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {activeTab === 'scene' && (
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div className={mainSectionClass}>
@@ -882,7 +979,7 @@ export function ControlsDrawer({
                 </div>
 
                 <div className={mainSectionClass}>
-                  <span className={`block ${mainHeadingClass}`}>Графика, маяк и объекты</span>
+                  <span className={`block ${mainHeadingClass}`}>Графика и объекты</span>
 
                   <div className={subGroupClass}>
                     <span className="block text-[11px] font-semibold text-slate-300">Цветопередача</span>
@@ -908,29 +1005,7 @@ export function ControlsDrawer({
                       ))}
                     </div>
 
-                    <span className="block pt-1 text-[11px] font-semibold text-slate-300">Маяк и качество</span>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {(
-                        [
-                          ['fixed', 'Маяк: фикс'],
-                          ['slow', 'Медленно'],
-                          ['fast', 'Быстро'],
-                        ] as [LighthouseMode, string][]
-                      ).map(([id, label]) => (
-                        <button
-                          key={id}
-                          type="button"
-                          onClick={() => onUpdateState({ lhMode: id })}
-                          className={`rounded-lg py-1.5 text-[11px] font-medium transition whitespace-nowrap ${
-                            seaState.lhMode === id
-                              ? 'bg-white/22 font-semibold text-white'
-                              : 'border border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/10'
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
+                    <span className="block pt-1 text-[11px] font-semibold text-slate-300">Качество рендера</span>
                     <div className="grid grid-cols-3 gap-1.5 pt-1">
                       {(
                         [
@@ -956,15 +1031,6 @@ export function ControlsDrawer({
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 pt-1 text-xs text-slate-200">
-                    <label className="flex cursor-pointer items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={seaState.lhOn}
-                        onChange={(e) => onUpdateState({ lhOn: e.target.checked })}
-                        className="accent-amber-500"
-                      />
-                      <span>Маяк</span>
-                    </label>
                     <label className="flex cursor-pointer items-center gap-2">
                       <input
                         type="checkbox"

@@ -95,9 +95,9 @@ export function findSunsetLighthouseHour(
   for (let h = 12.0; h <= 23.8; h += 0.05) {
     const sp = solar(h, lat, doy);
     const elDeg = sp.el / D;
-    if (elDeg >= 1.6 && elDeg <= 9.5) {
+    if (elDeg >= 1.3 && elDeg <= 9.5) {
       const azErr = Math.abs(wrapDeg((sp.az - targetAz) / D));
-      const elPenalty = Math.abs(elDeg - 2.6) * 0.55;
+      const elPenalty = Math.abs(elDeg - 2.1) * 0.55;
       const score = azErr + elPenalty;
       if (score < bestScore) {
         bestScore = score;
@@ -142,14 +142,14 @@ export function findSunsetSymphonyWindow(
   const scanMax = Math.min(23.95, st.dn + 1.5);
   for (let h = Math.max(12.0, st.dn - 2.2); h <= scanMax; h += 0.05) {
     const elDeg = solar(h, lat, doy).el / D;
-    if (elDeg <= 5.6 && elDeg >= 4.8) {
+    if (elDeg <= 3.4 && elDeg >= 2.6) {
       startHour = h;
       break;
     }
   }
   for (let h = startHour; h <= scanMax; h += 0.05) {
     const elDeg = solar(h, lat, doy).el / D;
-    if (elDeg <= 1.2) {
+    if (elDeg <= 0.6) {
       endHour = h;
       break;
     }
@@ -163,7 +163,7 @@ export function findSunsetSymphonyWindow(
 export function findSunsetAboveWaterHour(
   lat: number,
   doy: number,
-  targetElDeg = 2.6,
+  targetElDeg = 2.2,
 ): number {
   const st = sunTimes(lat, doy);
   let bestH = Math.max(12.0, st.dn - 0.35);

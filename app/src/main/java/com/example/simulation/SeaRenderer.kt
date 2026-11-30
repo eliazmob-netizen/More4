@@ -57,6 +57,7 @@ class SeaRenderer(
     var safeTopPx: Int = 0
 
     private val dirtyLut = AtomicBoolean(true)
+    private val pendingFullBake = AtomicBoolean(true)
     private val pendingSpawnNearShip = AtomicBoolean(false)
     private var lastTimeRevision = -1L
     private var lastQualityRevision = -1L
@@ -140,6 +141,7 @@ class SeaRenderer(
 
     fun forceImmediateAtmosphereRefresh() {
         dirtyLut.set(true)
+        pendingFullBake.set(true)
         lutUpdatedMs = -9000L
         lastTimeRevision = -1L
     }
@@ -266,6 +268,7 @@ class SeaRenderer(
             lastTimeRevision = -1L
             bkRow = AtmosphereMath.LH
             dirtyLut.set(true)
+            pendingFullBake.set(true)
             lastFrameStartMs = SystemClock.uptimeMillis()
             lastFrameNs = System.nanoTime()
             smoothTimeSec = 0.0
@@ -320,6 +323,8 @@ class SeaRenderer(
         if (cfg.timeRevision != lastTimeRevision) {
             lastTimeRevision = cfg.timeRevision
             simHours = cfg.state.t
+            pendingFullBake.set(true)
+            dirtyLut.set(true)
         }
         if (cfg.qualityRevision != lastQualityRevision) {
             lastQualityRevision = cfg.qualityRevision
@@ -397,10 +402,11 @@ class SeaRenderer(
         }
         val lutIntervalMs = if (singleScreenActive && !s.fastDay && !s.sunsetSymphony) 280L else 120L
 
-        if ((dirtyLut.get() && now - lutUpdatedMs > lutIntervalMs) || now - lutUpdatedMs > 1000L) {
+        val forceFullBake = pendingFullBake.compareAndSet(true, false)
+        if (forceFullBake || (dirtyLut.get() && now - lutUpdatedMs > lutIntervalMs) || now - lutUpdatedMs > 1000L) {
             lutUpdatedMs = now
             dirtyLut.set(false)
-            updateSceneParams(now, fullBake = false, camEffOverride = camEff, halfAz = activeHalfAz)
+            updateSceneParams(now, fullBake = forceFullBake, camEffOverride = camEff, halfAz = activeHalfAz)
         }
         bakeSlice(3.0)
 
@@ -585,11 +591,12 @@ class SeaRenderer(
         GLES20.glUniform1f(u1.getValue("uViewBoundX"), viewBoundX.toFloat())
         GLES20.glUniform3fv(u1.getValue("uObj"), 1, p.obj, 0)
         GLES20.glUniform3f(u1.getValue("uLook"), pit.toFloat(), (roll * AtmosphereMath.D).toFloat(), 0f)
-        GLES20.glUniform3f(
+        GLES20.glUniform4f(
             u1.getValue("uLH"),
             liveView.lh.toFloat(),
             p.lhMode.ordinal.toFloat(),
             liveView.lhFixedB.toFloat(),
+            s.lhStyle.ordinal.toFloat(),
         )
         GLES20.glUniform3f(
             u1.getValue("uCloudLayers"),

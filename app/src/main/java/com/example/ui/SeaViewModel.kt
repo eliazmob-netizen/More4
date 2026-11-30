@@ -14,6 +14,7 @@ import com.example.simulation.ColorProfile
 import com.example.simulation.CustomPresetSlot
 import com.example.simulation.FpsStats
 import com.example.simulation.LighthouseMode
+import com.example.simulation.LighthouseStyle
 import com.example.simulation.PresetId
 import com.example.simulation.QualityMode
 import com.example.simulation.SeaRenderer
@@ -78,6 +79,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
     private var lastUiTimeSyncMs = 0L
     private var framingBackupCam: Double? = null
     private var framingBackupPitch: Double? = null
+    private var suppressNextRestartPresets = false
 
     private val _uiState = MutableStateFlow(
         SeaUiState(
@@ -179,6 +181,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                         doy = AtmosphereMath.doyNow(),
                         lhOn = saved.lhOn,
                         lhMode = saved.lhMode,
+                        lhStyle = saved.lhStyle,
                         shipOn = saved.shipOn,
                         selectedShipId = saved.selectedShipId,
                         shipRotationMode = saved.shipRotationMode,
@@ -248,6 +251,35 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onPause() {
         orientationController.stop()
+    }
+
+    fun suppressNextRestartPresets() {
+        suppressNextRestartPresets = true
+    }
+
+    fun consumeRestartSuppression(): Boolean {
+        val suppressed = suppressNextRestartPresets
+        suppressNextRestartPresets = false
+        return suppressed
+    }
+
+    fun onLauncherIconOpened() {
+        val current = _uiState.value
+        val s = current.seaState
+        renderer.yawD = 0.0
+        renderer.pitD = s.camPitch
+        renderer.forceImmediateAtmosphereRefresh()
+        _uiState.update {
+            it.copy(
+                showPresetsMenu = true,
+                showGuideDialog = false,
+                isControlsOpen = false,
+                isFramingHomeCenter = false,
+                exploreYaw = 0.0,
+                explorePitch = 0.0,
+                previewScreenIndex = null,
+            )
+        }
     }
 
     fun onOpenPresets() {
@@ -643,8 +675,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
             else -> mode.toVariantIdOrNull() ?: s.activeSunsetId
         }
         val palette = SunsetPalettes.VARIANTS.getValue(nextId)
-        val st = AtmosphereMath.sunTimes(s.lat, s.doy)
-        val sunsetHour = AtmosphereMath.findSunsetLighthouseHour(s.lat, s.doy, s.cam)
+        val sunsetHour = AtmosphereMath.findSunsetAboveWaterHour(s.lat, s.doy, 2.2)
         val currentEl = AtmosphereMath.solar(s.t, s.lat, s.doy).el * (180.0 / kotlin.math.PI)
         val needSunsetTime = currentEl < -5.0 || currentEl > 14.0
         val targetCloud = if (mode != SunsetMode.AUTO) palette.suggestedCloud else s.cloud
@@ -658,7 +689,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                     sunsetSymphony = false,
                     sunsetMode = mode,
                     activeSunsetId = nextId,
-                    t = if (needSunsetTime) kotlin.math.max(sunsetHour, st.sunsetHours - 0.55) else s.t,
+                    t = if (needSunsetTime) sunsetHour else s.t,
                     cloud = targetCloud,
                     cloudLow = targetCloud * 0.72,
                     cloudMid = targetCloud * 0.92,
@@ -958,7 +989,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
         val raw = when (preset) {
             TimePreset.DAWN -> st.sunriseHours + 0.3
             TimePreset.NOON -> 12.0
-            TimePreset.SUNSET -> st.sunsetHours - 0.4
+            TimePreset.SUNSET -> AtmosphereMath.findSunsetAboveWaterHour(s.lat, doy, 2.2)
             TimePreset.DUSK -> st.sunsetHours + 0.8
             TimePreset.NIGHT -> 23.5
         }
@@ -1092,6 +1123,12 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onSelectLhMode(mode: LighthouseMode) {
         _uiState.update { it.copy(seaState = it.seaState.copy(lhMode = mode)) }
+        pushStateToRenderer()
+        persistCurrentState(immediate = true)
+    }
+
+    fun onSelectLhStyle(style: LighthouseStyle) {
+        _uiState.update { it.copy(seaState = it.seaState.copy(lhStyle = style, lhOn = true)) }
         pushStateToRenderer()
         persistCurrentState(immediate = true)
     }
@@ -1421,6 +1458,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             pushStateToRenderer()
+            renderer.forceImmediateAtmosphereRefresh()
             persistCurrentState(immediate = true)
             viewModelScope.launch { prefsRepo.savePresetMeta(id, currentSlots) }
             return
@@ -1460,6 +1498,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 pushStateToRenderer()
+                renderer.forceImmediateAtmosphereRefresh()
                 persistCurrentState(immediate = true)
                 renderer.requestSpawnShip(_uiState.value.seaState.fastShip)
                 if (locationHelper.hasLocationPermission()) {
@@ -1504,6 +1543,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 pushStateToRenderer()
+                renderer.forceImmediateAtmosphereRefresh()
                 persistCurrentState(immediate = true)
             }
             PresetId.CLEAR_NOON -> {
@@ -1542,6 +1582,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 pushStateToRenderer()
+                renderer.forceImmediateAtmosphereRefresh()
                 persistCurrentState(immediate = true)
             }
             PresetId.DAILY_SUNSET -> {
@@ -1584,6 +1625,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 pushStateToRenderer()
+                renderer.forceImmediateAtmosphereRefresh()
                 persistCurrentState(immediate = true)
                 renderer.requestSpawnShip(_uiState.value.seaState.fastShip)
             }

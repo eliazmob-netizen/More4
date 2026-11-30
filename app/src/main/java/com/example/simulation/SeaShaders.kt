@@ -155,7 +155,11 @@ vec3 skyBase(vec3 rd){
   }
   if(uSunsetStr>0.01){
     float lum=max(dot(c,vec3(0.30,0.59,0.11)),0.08);
-    float sDir=dot(normalize(vec3(rd.x,0.0,rd.z)+vec3(0.0,0.0,1e-4)),normalize(vec3(uSun.x,0.0,uSun.z)+vec3(0.0,0.0,1e-4)));
+    vec2 rdH=vec2(rd.x,rd.z);
+    vec2 sunH=vec2(uSun.x,uSun.z);
+    vec2 rdDir=dot(rdH,rdH)>1e-6?normalize(rdH):vec2(0.0,1.0);
+    vec2 sunDirH=dot(sunH,sunH)>1e-6?normalize(sunH):vec2(0.0,1.0);
+    float sDir=dot(rdDir,sunDirH);
     float towardSun=safePow(clamp(sDir*0.5+0.5,0.0,1.0),1.6);
     float antiSun=safePow(clamp(-sDir*0.5+0.5,0.0,1.0),1.8);
     float lowBand=exp(-max(rd.y,0.0)*6.5);
@@ -384,57 +388,85 @@ vec4 objects(vec3 rd,out vec3 glow){
   float duskWin=clamp(max(uNight,uSunsetStr*0.72),0.0,1.0);
   if(abs(u)<0.22&&ay<0.16&&ay>-0.03){
     vec3 hzc=skyBase(normalize(vec3(rd.x,0.012,max(abs(rd.z),0.1))));
-    float by=-0.0025,h=0.07;
-    float w0=mix(0.0072,0.0080,step(1.5,uLH.w));
-    float w1=mix(0.0048,0.0052,step(1.5,uLH.w));
-    float islSpan=mix(0.050,0.062,isCottage);
+    float by=-0.0025,h=0.072;
+    float w0=mix(0.0074,0.0082,step(1.5,uLH.w));
+    float w1=mix(0.0046,0.0052,step(1.5,uLH.w));
+    float islSpan=mix(0.052,0.068,isCottage);
     float ux=abs(u)/islSpan;
-    float isl=by+mix(0.0085,0.0096,isCottage)*safePow(max(1.0-ux*ux,0.0),1.5)*(0.84+0.32*noise(vec2(u*160.0,2.0)));
+    float crag=0.78+0.26*noise(vec2(u*140.0,1.7))+0.18*noise(vec2(u*340.0,5.3));
+    float sideBoulder=exp(-pow((u+0.034)/0.013,2.0))*0.0042+exp(-pow((u-0.038)/0.014,2.0))*0.0045;
+    float isl=by+(mix(0.0085,0.0102,isCottage)*safePow(max(1.0-ux*ux,0.0),1.45)+sideBoulder*isCottage)*crag;
     float ti=(ay-(by+0.007))/h;
     float tw=mix(w0,w1,clamp(ti,0.0,1.0));
     float nx=clamp(ut/max(tw,1e-4),-1.0,1.0);
-    float lam=clamp(nx*sin(la-uLH.x)+sqrt(max(1.0-nx*nx,0.0))*cos(la-uLH.x)*0.7+0.15,0.0,1.0);
-    vec3 lit=uAmb*2.2+mix(uSunL,uSunsetGlow*1.1,uSunsetStr*0.45)*lam*0.55+vec3(0.04,0.07,0.13)*uNight;
+    float lam=clamp(nx*sin(la-uLH.x)+sqrt(max(1.0-nx*nx,0.0))*cos(la-uLH.x)*0.72+0.18,0.0,1.0);
+    vec3 sunTint=mix(uSunL,uSunsetGlow*1.12,uSunsetStr*0.48);
+    vec3 lit=uAmb*2.2+sunTint*lam*0.58+vec3(0.04,0.07,0.13)*uNight;
     float rockTex=noise(vec2(u*380.0,ay*480.0));
+    float wetBand=1.0-smoothstep(by-0.0005,by+0.0030,ay);
     float aI=smoothstep(-pa,pa,isl-ay)*smoothstep(-pa,pa,ay+0.0018)*step(abs(u),islSpan);
-    col=mix(vec3(0.085,0.082,0.078),vec3(0.165,0.148,0.132),rockTex)*(uAmb*2.4+uSunL*0.45*(0.3+0.7*lam)+vec3(0.06,0.09,0.14)*uNight);
+    vec3 rockDry=mix(vec3(0.095,0.090,0.084),vec3(0.195,0.175,0.152),rockTex);
+    vec3 rockLit=mix(rockDry,vec3(0.045,0.048,0.052),wetBand*0.6)*(uAmb*2.3+uSunL*0.46*(0.32+0.68*lam)+vec3(0.06,0.09,0.15)*uNight);
+    float shoreFoam=exp(-pow((ay-(by+0.0004))/0.0011,2.0))*step(abs(u),islSpan*0.92)*(0.45+0.55*noise(vec2(u*240.0,uTime*0.4)));
+    col=mix(rockLit,vec3(0.62,0.68,0.74)*(uAmb*1.8+sunTint*0.35+vec3(0.14,0.18,0.24)*uMoonL),shoreFoam*0.42);
     al=aI;
 
-    // Attached keeper's cottage for COTTAGE style
+    // Attached keeper's cottage for COTTAGE style matching reference silhouette
     if(isCottage>0.5){
-      float uc=u-0.0118;
-      float cw=0.0130;
-      float cyRoof=by+0.0255;
-      float inWall=smoothstep(-pa,pa,cw-abs(uc))*step(by+0.0045,ay)*step(ay,cyRoof);
+      float uc=u-0.0112;
+      float cw=0.0124;
+      float cyBase=by+0.0042;
+      float cyRoof=by+0.0246;
+      float inWall=smoothstep(-pa,pa,cw-abs(uc))*step(cyBase,ay)*step(ay,cyRoof);
       float mason=noise(vec2(uc*420.0,ay*520.0));
-      vec3 wallCol=mix(vec3(0.84,0.80,0.72),vec3(0.92,0.89,0.82),mason)*(lit*(0.72+0.28*lam));
-      float winMask=max(smoothstep(-pa,pa,0.0017-abs(uc+0.0028)),smoothstep(-pa,pa,0.0017-abs(uc-0.0056)))*step(by+0.0125,ay)*step(ay,by+0.0195);
-      vec3 winCol=mix(vec3(0.14,0.18,0.22)*lit,vec3(1.0,0.78,0.38)*(1.1+duskWin*3.2),duskWin);
-      wallCol=mix(wallCol,winCol,winMask);
+      vec3 wallBase=mix(vec3(0.84,0.80,0.72),vec3(0.93,0.90,0.83),mason);
+      float stonePlinthC=1.0-smoothstep(cyBase+0.0032,cyBase+0.0054,ay);
+      vec3 wallCol=mix(wallBase,vec3(0.32,0.30,0.28),stonePlinthC)*(lit*(0.72+0.28*lam));
+      // Subtle vertical shadow against right side of tower + eave shadow under roof
+      float eaveShade=1.0-0.28*smoothstep(cyRoof-0.0022,cyRoof,ay);
+      wallCol*=eaveShade;
+      // Two framed cottage windows with dark frame & warm dusk/night glow
+      float dW1=abs(uc+0.0026);
+      float dW2=abs(uc-0.0054);
+      float wyMid=by+0.0156;
+      float dyWin=abs(ay-wyMid);
+      float winFrame=max(smoothstep(-pa,pa,0.0021-dW1),smoothstep(-pa,pa,0.0021-dW2))*smoothstep(-pa,pa,0.0038-dyWin);
+      float winGlass=max(smoothstep(-pa,pa,0.0015-dW1),smoothstep(-pa,pa,0.0015-dW2))*smoothstep(-pa,pa,0.0031-dyWin);
+      vec3 glassDay=vec3(0.10,0.14,0.18)*lit;
+      vec3 glassLit=vec3(1.0,0.78,0.36)*(1.2+duskWin*3.4);
+      wallCol=mix(wallCol,vec3(0.18,0.16,0.14)*lit,winFrame);
+      wallCol=mix(wallCol,mix(glassDay,glassLit,clamp(duskWin*1.15,0.0,1.0)),winGlass);
       col=mix(col,wallCol,inWall);
       al=max(al,inWall);
 
-      float rSlope=0.0105*max(0.0,1.0-abs(uc)/0.0146);
-      float inRoof=step(cyRoof-0.0008,ay)*smoothstep(-pa,pa,cyRoof+rSlope-ay)*smoothstep(-pa,pa,0.0146-abs(uc));
-      float inChim=smoothstep(-pa,pa,0.0016-abs(uc-0.0068))*step(cyRoof+0.003,ay)*step(ay,cyRoof+0.0135);
-      col=mix(col,vec3(0.24,0.21,0.19)*lit,inChim);
-      al=max(al,inChim);
-      col=mix(col,vec3(0.13,0.15,0.18)*lit,inRoof);
+      float roofHalf=0.0144;
+      float rSlope=0.0106*max(0.0,1.0-abs(uc)/roofHalf);
+      float roofTop=cyRoof+rSlope;
+      float inRoof=step(cyRoof-0.0010,ay)*smoothstep(-pa,pa,roofTop-ay)*smoothstep(-pa,pa,roofHalf-abs(uc));
+      float inChim=smoothstep(-pa,pa,0.0016-abs(uc-0.0068))*step(cyRoof+0.0028,ay)*step(ay,cyRoof+0.0138);
+      float chimCap=smoothstep(-pa,pa,0.0021-abs(uc-0.0068))*step(cyRoof+0.0124,ay)*step(ay,cyRoof+0.0142);
+      vec3 chimCol=mix(vec3(0.26,0.23,0.21),vec3(0.16,0.15,0.14),chimCap)*lit;
+      col=mix(col,chimCol,max(inChim,chimCap));
+      al=max(al,max(inChim,chimCap));
+      float slateTex=0.88+0.22*noise(vec2(uc*520.0,ay*600.0));
+      float eaveEdge=step(ay,cyRoof+0.0012);
+      vec3 rCol=mix(vec3(0.14,0.16,0.20)*slateTex,vec3(0.06,0.07,0.09),eaveEdge)*lit;
+      col=mix(col,rCol,inRoof);
       al=max(al,inRoof);
     }
 
     float inT=smoothstep(-pa,pa,tw-abs(ut))*step(-0.02,ti)*step(ti,1.0);
-    float cylShade=0.58+0.42*(1.0-abs(nx)*0.55);
+    float cylShade=0.56+0.44*(1.0-abs(nx)*0.58);
     float masonry=noise(vec2(nx*14.0,ti*48.0));
     vec3 tc;
     if(isCottage>0.5){
-      float basePlinth=1.0-smoothstep(0.10,0.16,ti);
-      float topCollar=step(0.88,ti);
-      vec3 whiteStone=mix(vec3(0.86,0.84,0.79),vec3(0.94,0.92,0.88),masonry);
-      vec3 baseStone=vec3(0.45,0.43,0.40);
-      tc=mix(mix(whiteStone,baseStone,basePlinth),vec3(0.22,0.24,0.27),topCollar)*lit*cylShade;
-      float slitW=step(abs(ut),0.0010)*(step(0.42,ti)*step(ti,0.50)+step(0.66,ti)*step(ti,0.74));
-      tc=mix(tc,mix(vec3(0.14,0.17,0.20)*lit,vec3(1.0,0.78,0.40)*(0.9+duskWin*2.2),duskWin),clamp(slitW,0.0,1.0));
+      float basePlinth=1.0-smoothstep(0.11,0.17,ti);
+      float topCollar=step(0.89,ti);
+      vec3 whiteStone=mix(vec3(0.86,0.84,0.79),vec3(0.95,0.93,0.89),masonry);
+      vec3 baseStone=vec3(0.38,0.36,0.34);
+      tc=mix(mix(whiteStone,baseStone,basePlinth),vec3(0.20,0.22,0.26),topCollar)*lit*cylShade;
+      float slitW=step(abs(ut),0.0009)*(step(0.42,ti)*step(ti,0.49)+step(0.66,ti)*step(ti,0.73));
+      tc=mix(tc,mix(vec3(0.13,0.16,0.19)*lit,vec3(1.0,0.78,0.40)*(0.9+duskWin*2.2),duskWin),clamp(slitW,0.0,1.0));
     }else if(isStriped>0.5){
       float band=step(0.40,ti)*step(ti,0.58);
       tc=mix(vec3(0.90,0.88,0.84),vec3(0.76,0.12,0.10),band)*lit*cylShade;
@@ -446,25 +478,33 @@ vec4 objects(vec3 rd,out vec3 glow){
     }
     col=mix(col,tc,inT);
     al=max(al,inT);
-    float inG=smoothstep(-pa,pa,0.0075-abs(ut))*step(0.97,ti)*step(ti,1.02);
-    col=mix(col,vec3(0.06,0.07,0.09)*lit,inG);
-    al=max(al,inG);
-    float inL=smoothstep(-pa,pa,0.0036-abs(ut))*step(1.02,ti)*step(ti,1.12);
-    col=mix(col,mix(vec3(0.04,0.05,0.07)*lit,vec3(1.0,0.82,0.45)*(2.0+uNight*30.0),uNight),inL);
+    float galW=mix(0.0075,0.0078,isCottage);
+    float inG=smoothstep(-pa,pa,galW-abs(ut))*step(0.97,ti)*step(ti,1.02);
+    float inRail=smoothstep(-pa,pa,galW-abs(ut))*step(1.02,ti)*step(ti,1.05)*step(0.45,abs(cos(ut*2200.0)))*isCottage;
+    col=mix(col,vec3(0.06,0.07,0.09)*lit,max(inG,inRail));
+    al=max(al,max(inG,inRail));
+    float lanGlow=clamp(max(uNight,uSunsetStr*0.42),0.0,1.0);
+    float inL=smoothstep(-pa,pa,0.0038-abs(ut))*step(1.02,ti)*step(ti,1.125);
+    float cage=step(0.72,abs(sin(ut*980.0)))*isCottage;
+    vec3 lanGlass=mix(vec3(0.05,0.07,0.09)*lit,vec3(1.0,0.84,0.46)*(2.1+uNight*30.0),lanGlow);
+    col=mix(col,mix(lanGlass,vec3(0.08,0.09,0.11)*lit,cage*0.65),inL);
     al=max(al,inL);
-    float ry=ti-1.12;
-    float inR=smoothstep(-pa,pa,0.0058*(1.0-ry/0.09)-abs(ut))*step(0.0,ry)*step(ry,0.09);
-    vec3 roofCol=isStriped>0.5?vec3(0.55,0.08,0.07):vec3(0.14,0.16,0.19);
-    col=mix(col,roofCol*lit,inR);
-    al=max(al,inR);
-    col=mix(col,hzc*(1.0+0.3*uFog),0.36);
+    float ry=ti-1.125;
+    float roofPeak=mix(0.09,0.105,isCottage);
+    float inR=smoothstep(-pa,pa,0.0060*(1.0-ry/roofPeak)-abs(ut))*step(0.0,ry)*step(ry,roofPeak);
+    float inSpire=smoothstep(-pa,pa,0.00055-abs(ut))*step(roofPeak*0.85,ry)*step(ry,roofPeak+0.036)*isCottage;
+    vec3 roofCol=isStriped>0.5?vec3(0.55,0.08,0.07):vec3(0.12,0.14,0.17);
+    col=mix(col,roofCol*lit,max(inR,inSpire));
+    al=max(al,max(inR,inSpire));
+    float hazeAmt=mix(0.14,0.44,uFog);
+    col=mix(col,hzc*(1.0+0.3*uFog),hazeAmt);
   }
   if(duskWin>0.02&&isCottage>0.5){
-    float uc1=u-0.0090,uc2=u-0.0174,dyw=ay-(-0.0025+0.0160);
-    glow+=vec3(1.0,0.72,0.32)*(exp(-(uc1*uc1+dyw*dyw)/(0.0055*0.0055))+exp(-(uc2*uc2+dyw*dyw)/(0.0055*0.0055)))*duskWin*0.55;
+    float uc1=u-0.0086,uc2=u-0.0166,dyw=ay-(-0.0025+0.0156);
+    glow+=vec3(1.0,0.74,0.34)*(exp(-(uc1*uc1+dyw*dyw)/(0.0052*0.0052))+exp(-(uc2*uc2+dyw*dyw)/(0.0052*0.0052)))*duskWin*0.58;
   }
   if(uNight>0.01){
-    float u2=ut,ayl=-0.0025+0.007+0.07*1.07,dy=ay-ayl;
+    float u2=ut,ayl=-0.0025+0.007+0.072*1.072,dy=ay-ayl;
     glow+=vec3(1.0,0.8,0.5)*exp(-(u2*u2+dy*dy)/(0.0085*0.0085))*uNight*5.0;
     if(uLH.y>0.5){
       float spd=uLH.y<1.5?0.25:0.7;
@@ -668,6 +708,7 @@ uniform vec4 uHudRect,uShipReflect;
 uniform float uTime,uRain,uFog,uDrops;
 
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float safeAtan(float y,float x){return atan(y,abs(x)<1e-5?(x<0.0?-1e-5:1e-5):x);}
 
 vec3 bicubic(vec2 uv){
   vec2 tc=uv*uSceneRes,tc1=floor(tc-0.5)+0.5,f=tc-tc1;
@@ -684,8 +725,8 @@ vec3 bicubic(vec2 uv){
 
 vec4 dropShape(vec2 p,vec2 c,vec2 rad,float seed,out float caus){
   vec2 q=(p-c)/rad;
-  float an=atan(q.y,q.x);
-  float wob=1.0+0.1*sin(3.0*an+seed*6.0)+0.06*sin(5.0*an+seed*11.0);
+  float an=safeAtan(q.y,q.x);
+  float wob=max(1.0+0.1*sin(3.0*an+seed*6.0)+0.06*sin(5.0*an+seed*11.0),0.5);
   float r=length(q)/wob;
   float inside=smoothstep(1.0,0.88,r);
   vec2 off=-q*rad*(1.5+0.9*r*r)*inside;

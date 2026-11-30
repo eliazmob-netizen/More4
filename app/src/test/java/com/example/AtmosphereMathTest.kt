@@ -1,7 +1,9 @@
 package com.example
 
+import com.example.data.PreferencesRepository
 import com.example.simulation.AtmosphereMath
 import com.example.simulation.GullState
+import com.example.simulation.LighthouseStyle
 import com.example.simulation.SeaState
 import com.example.simulation.ShipState
 import com.example.simulation.SunsetMode
@@ -96,5 +98,29 @@ class AtmosphereMathTest {
             autoMode = false,
         )
         assertTrue("Scenic moon should remain visible above horizon", view.moon[1] > 0.1)
+    }
+
+    @Test
+    fun sunsetTargetsKeepSunSlightlyAboveWater() {
+        val hAbove = AtmosphereMath.findSunsetAboveWaterHour(lat = 55.75, doy = 172)
+        val elAboveDeg = AtmosphereMath.solar(hAbove, 55.75, 172).el / AtmosphereMath.D
+        assertTrue("Expected sunset hour sun elevation near 2.2 deg, got $elAboveDeg", elAboveDeg in 1.2..3.5)
+
+        val win = AtmosphereMath.findSunsetSymphonyWindow(lat = 55.75, doy = 172)
+        val elStartDeg = AtmosphereMath.solar(win.startHour, 55.75, 172).el / AtmosphereMath.D
+        val elEndDeg = AtmosphereMath.solar(win.endHour, 55.75, 172).el / AtmosphereMath.D
+        assertTrue("Expected symphony start elevation <= 3.6 deg, got $elStartDeg", elStartDeg in 2.0..3.6)
+        assertTrue("Expected symphony end elevation near 0.6 deg, got $elEndDeg", elEndDeg <= 1.0)
+    }
+
+    @Test
+    fun lighthouseStyleDefaultsToCottageAndRoundTripsSnapshot() {
+        val state = SeaState()
+        assertEquals(LighthouseStyle.COTTAGE, state.lhStyle)
+
+        val striped = state.copy(lhStyle = LighthouseStyle.STRIPED)
+        val encoded = PreferencesRepository.encodeStateSnapshot(striped)
+        val restored = PreferencesRepository.applyStateSnapshot(state, encoded)
+        assertEquals(LighthouseStyle.STRIPED, restored.lhStyle)
     }
 }

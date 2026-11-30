@@ -7,6 +7,7 @@ import { WeatherHud } from './components/WeatherHud';
 import {
   clamp,
   doyNow,
+  findSunsetAboveWaterHour,
   findSunsetLighthouseHour,
   findSunsetSymphonyWindow,
   findTwilightSunsetMoonHour,
@@ -80,6 +81,7 @@ function buildPresetSnapshot(state: SeaState): Partial<SeaState> {
     sunsetSymphony: state.sunsetSymphony,
     lhOn: state.lhOn,
     lhMode: state.lhMode,
+    lhStyle: state.lhStyle,
     shipOn: state.shipOn,
     birdsOn: state.birdsOn,
     dropsOn: state.dropsOn,
@@ -141,7 +143,7 @@ function createInitialBundle(): {
   const doy = doyNow();
   const cam = 260.5;
   const camPitch = 5;
-  const sunsetHour = findSunsetLighthouseHour(lat, doy, cam);
+  const sunsetHour = findSunsetAboveWaterHour(lat, doy, 2.2);
   const initialRandomId = pickRandomSunset();
   const palette = SUNSET_VARIANTS[initialRandomId];
   const shipPrefs = loadLegacyShipPrefs();
@@ -171,6 +173,7 @@ function createInitialBundle(): {
     doy,
     lhOn: true,
     lhMode: 'fast',
+    lhStyle: 'cottage',
     shipOn: true,
     birdsOn: true,
     dropsOn: true,
@@ -218,7 +221,7 @@ function createInitialBundle(): {
     const nextPalette = SUNSET_VARIANTS[nextVariant];
     baseState.sunsetMode = 'random';
     baseState.activeSunsetId = nextVariant;
-    baseState.t = findSunsetLighthouseHour(baseState.lat, doy, baseState.cam);
+    baseState.t = findSunsetAboveWaterHour(baseState.lat, doy, 2.2);
     baseState.cloud = nextPalette.suggestedCloud ?? 0.36;
     baseState.cloudLow = baseState.cloud * 0.72;
     baseState.cloudMid = baseState.cloud * 0.92;
@@ -400,8 +403,7 @@ export default function App() {
               ? prev.activeSunsetId
               : mode;
         const palette = SUNSET_VARIANTS[nextId];
-        const st = sunTimes(prev.lat, prev.doy);
-        const sunsetHour = findSunsetLighthouseHour(prev.lat, prev.doy, prev.cam);
+        const sunsetHour = findSunsetAboveWaterHour(prev.lat, prev.doy, 2.2);
         const currentEl = solar(prev.t, prev.lat, prev.doy).el * (180 / Math.PI);
         const needSunsetTime = currentEl < -5 || currentEl > 14;
         const targetCloud = mode !== 'auto' && palette.suggestedCloud !== undefined
@@ -416,7 +418,7 @@ export default function App() {
           sunsetSymphony: false,
           sunsetMode: mode,
           activeSunsetId: nextId,
-          t: needSunsetTime ? Math.max(sunsetHour, st.dn - 0.55) : prev.t,
+          t: needSunsetTime ? sunsetHour : prev.t,
           cloud: targetCloud,
           cloudLow: targetCloud * 0.72,
           cloudMid: targetCloud * 0.92,
@@ -437,7 +439,7 @@ export default function App() {
     setSeaState((prev) => {
       const nextId = pickRandomSunset(prev.activeSunsetId);
       const palette = SUNSET_VARIANTS[nextId];
-      const sunsetHour = findSunsetLighthouseHour(prev.lat, prev.doy, prev.cam);
+      const sunsetHour = findSunsetAboveWaterHour(prev.lat, prev.doy, 2.2);
       const cloud = palette.suggestedCloud ?? 0.38;
       return {
         ...prev,
@@ -584,7 +586,7 @@ export default function App() {
         let target = 12;
         if (preset === 'dawn') target = (st.up + 0.3 + 24) % 24;
         if (preset === 'noon') target = 12;
-        if (preset === 'sunset') target = (st.dn - 0.38 + 24) % 24;
+        if (preset === 'sunset') target = findSunsetAboveWaterHour(prev.lat, prev.doy, 2.2);
         if (preset === 'dusk') target = (st.dn + 0.75 + 24) % 24;
         if (preset === 'night') target = 23.5;
 
@@ -858,7 +860,7 @@ export default function App() {
             ...prev,
             sunsetMode: 'random',
             activeSunsetId: nextVariant,
-            t: findSunsetLighthouseHour(prev.lat, doyNow(), prev.cam),
+            t: findSunsetAboveWaterHour(prev.lat, doyNow(), 2.2),
             cloud,
             cloudLow: cloud * 0.72,
             cloudMid: cloud * 0.92,

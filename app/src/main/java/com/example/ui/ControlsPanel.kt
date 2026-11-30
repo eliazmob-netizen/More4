@@ -1,6 +1,7 @@
 package com.example.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,7 +70,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -82,6 +87,7 @@ import com.example.R
 import com.example.simulation.AtmosphereMath
 import com.example.simulation.ColorProfile
 import com.example.simulation.LighthouseMode
+import com.example.simulation.LighthouseStyle
 import com.example.simulation.QualityMode
 import com.example.simulation.ShipCatalog
 import com.example.simulation.ShipId
@@ -101,7 +107,7 @@ import com.example.ui.theme.SkyCyan
 import com.example.ui.theme.SunAmber
 import kotlin.math.roundToInt
 
-private enum class SettingsTab { MAIN, SHIPS }
+private enum class SettingsTab { MAIN, SHIPS, LIGHTHOUSE }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -155,6 +161,7 @@ fun ControlsPanel(
     onSelectShip: (ShipId) -> Unit = {},
     onSelectShipRotationMode: (ShipRotationMode) -> Unit = {},
     onSelectShipQuality: (ShipQuality) -> Unit = {},
+    onSelectLhStyle: (LighthouseStyle) -> Unit = {},
     onOpenPresets: () -> Unit = {},
     onOpenGuide: () -> Unit = {},
     onNightShadeChanged: (Double) -> Unit = {},
@@ -199,6 +206,14 @@ fun ControlsPanel(
                     testTag = "tab_ships",
                     modifier = Modifier.weight(1f),
                 )
+                SettingsTabButton(
+                    label = stringResource(R.string.tab_lighthouse),
+                    icon = Icons.Rounded.Lightbulb,
+                    selected = selectedTab == SettingsTab.LIGHTHOUSE,
+                    onClick = { selectedTab = SettingsTab.LIGHTHOUSE },
+                    testTag = "tab_lighthouse",
+                    modifier = Modifier.weight(1f),
+                )
             }
 
             Column(
@@ -206,17 +221,27 @@ fun ControlsPanel(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-            if (selectedTab == SettingsTab.SHIPS) {
-                ShipsTabContent(
-                    uiState = uiState,
-                    onCallShip = onCallShip,
-                    onToggleShip = onToggleShip,
-                    onToggleFastShip = onToggleFastShip,
-                    onSelectShip = onSelectShip,
-                    onSelectShipRotationMode = onSelectShipRotationMode,
-                    onSelectShipQuality = onSelectShipQuality,
-                )
-            } else {
+            when (selectedTab) {
+                SettingsTab.SHIPS -> {
+                    ShipsTabContent(
+                        uiState = uiState,
+                        onCallShip = onCallShip,
+                        onToggleShip = onToggleShip,
+                        onToggleFastShip = onToggleFastShip,
+                        onSelectShip = onSelectShip,
+                        onSelectShipRotationMode = onSelectShipRotationMode,
+                        onSelectShipQuality = onSelectShipQuality,
+                    )
+                }
+                SettingsTab.LIGHTHOUSE -> {
+                    LighthouseTabContent(
+                        uiState = uiState,
+                        onToggleLh = onToggleLh,
+                        onSelectLhMode = onSelectLhMode,
+                        onSelectLhStyle = onSelectLhStyle,
+                    )
+                }
+                SettingsTab.MAIN -> {
             // Top primary action chips
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -698,13 +723,6 @@ fun ControlsPanel(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 ToggleChip(
-                    label = stringResource(R.string.toggle_lighthouse),
-                    icon = Icons.Rounded.Lightbulb,
-                    checked = s.lhOn,
-                    onCheckedChange = onToggleLh,
-                    testTag = "toggle_lighthouse",
-                )
-                ToggleChip(
                     label = stringResource(R.string.toggle_ship),
                     icon = Icons.Rounded.Sailing,
                     checked = s.shipOn,
@@ -757,38 +775,6 @@ fun ControlsPanel(
                     onCheckedChange = { onToggleFps() },
                     testTag = "toggle_fps",
                 )
-            }
-
-            // 3 Lighthouse light modes when lighthouse is active
-            if (s.lhOn) {
-                Text(
-                    text = stringResource(R.string.lighthouse_mode_title),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = SeaFoamInk.copy(alpha = 0.85f),
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    PresetChip(
-                        label = stringResource(R.string.lh_mode_fixed),
-                        selected = s.lhMode == LighthouseMode.FIXED,
-                        onClick = { onSelectLhMode(LighthouseMode.FIXED) },
-                        testTag = "lh_mode_fixed",
-                    )
-                    PresetChip(
-                        label = stringResource(R.string.lh_mode_slow),
-                        selected = s.lhMode == LighthouseMode.SLOW,
-                        onClick = { onSelectLhMode(LighthouseMode.SLOW) },
-                        testTag = "lh_mode_slow",
-                    )
-                    PresetChip(
-                        label = stringResource(R.string.lh_mode_fast),
-                        selected = s.lhMode == LighthouseMode.FAST,
-                        onClick = { onSelectLhMode(LighthouseMode.FAST) },
-                        testTag = "lh_mode_fast",
-                    )
-                }
             }
 
             HorizontalDivider(color = GlassBorder)
@@ -1288,6 +1274,233 @@ private fun ShipsTabContent(
         color = SeaFoamInk.copy(alpha = 0.72f),
         modifier = Modifier.padding(top = 2.dp),
     )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LighthouseTabContent(
+    uiState: SeaUiState,
+    onToggleLh: (Boolean) -> Unit,
+    onSelectLhMode: (LighthouseMode) -> Unit,
+    onSelectLhStyle: (LighthouseStyle) -> Unit,
+) {
+    val s = uiState.seaState
+
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ToggleChip(
+            label = stringResource(R.string.toggle_lighthouse),
+            icon = Icons.Rounded.Lightbulb,
+            checked = s.lhOn,
+            onCheckedChange = onToggleLh,
+            testTag = "toggle_lighthouse",
+        )
+    }
+
+    Text(
+        text = stringResource(R.string.lighthouse_style_title),
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = SeaFoamInk,
+    )
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val styleEntries = listOf(
+            Triple(LighthouseStyle.COTTAGE, R.string.lh_style_cottage, R.string.lh_style_cottage_desc),
+            Triple(LighthouseStyle.STRIPED, R.string.lh_style_striped, R.string.lh_style_striped_desc),
+            Triple(LighthouseStyle.STONE, R.string.lh_style_stone, R.string.lh_style_stone_desc),
+        )
+        styleEntries.forEach { (style, titleRes, descRes) ->
+            val selected = s.lhStyle == style
+            Surface(
+                onClick = { onSelectLhStyle(style) },
+                shape = RoundedCornerShape(14.dp),
+                color = if (selected) OceanBlue.copy(alpha = 0.28f) else ChipBackground,
+                border = BorderStroke(1.dp, if (selected) SkyCyan else GlassBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("lh_style_${style.id}"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LighthousePreviewThumb(
+                        style = style,
+                        modifier = Modifier
+                            .width(96.dp)
+                            .height(64.dp)
+                            .clip(RoundedCornerShape(10.dp)),
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = stringResource(titleRes),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = SeaFoamInk,
+                        )
+                        Text(
+                            text = stringResource(descRes),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SeaFoamInk.copy(alpha = 0.76f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    HorizontalDivider(color = GlassBorder)
+
+    Text(
+        text = stringResource(R.string.lighthouse_mode_title),
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = SeaFoamInk,
+    )
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        PresetChip(
+            label = stringResource(R.string.lh_mode_fixed),
+            selected = s.lhMode == LighthouseMode.FIXED,
+            onClick = { onSelectLhMode(LighthouseMode.FIXED) },
+            testTag = "lh_mode_fixed",
+        )
+        PresetChip(
+            label = stringResource(R.string.lh_mode_slow),
+            selected = s.lhMode == LighthouseMode.SLOW,
+            onClick = { onSelectLhMode(LighthouseMode.SLOW) },
+            testTag = "lh_mode_slow",
+        )
+        PresetChip(
+            label = stringResource(R.string.lh_mode_fast),
+            selected = s.lhMode == LighthouseMode.FAST,
+            onClick = { onSelectLhMode(LighthouseMode.FAST) },
+            testTag = "lh_mode_fast",
+        )
+    }
+}
+
+@Composable
+private fun LighthousePreviewThumb(
+    style: LighthouseStyle,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val horizonY = h * 0.72f
+        drawRect(
+            brush = Brush.verticalGradient(
+                0f to Color(0xFF173558),
+                0.7f to Color(0xFF3E6184),
+                1f to Color(0xFF0A223B),
+            ),
+            size = Size(w, horizonY),
+        )
+        drawRect(
+            brush = Brush.verticalGradient(
+                0f to Color(0xFF0E2C47),
+                1f to Color(0xFF071625),
+            ),
+            topLeft = Offset(0f, horizonY),
+            size = Size(w, h - horizonY),
+        )
+
+        // Beam glow leftwards
+        val cx = if (style == LighthouseStyle.COTTAGE) w * 0.42f else w * 0.50f
+        val lanternY = h * 0.25f
+        val beamPath = Path().apply {
+            moveTo(cx, lanternY)
+            lineTo(0f, lanternY - h * 0.14f)
+            lineTo(0f, lanternY + h * 0.14f)
+            close()
+        }
+        drawPath(
+            path = beamPath,
+            brush = Brush.horizontalGradient(
+                0f to Color(0x28FFE299),
+                1f to Color(0xCCFFE299),
+            ),
+        )
+
+        // Craggy rocky island base
+        val rockPath = Path().apply {
+            moveTo(w * 0.14f, horizonY + h * 0.04f)
+            lineTo(w * 0.28f, horizonY - h * 0.06f)
+            lineTo(w * 0.48f, horizonY - h * 0.09f)
+            lineTo(w * 0.72f, horizonY - h * 0.05f)
+            lineTo(w * 0.88f, horizonY + h * 0.04f)
+            close()
+        }
+        drawPath(rockPath, Color(0xFF282421))
+
+        // Tower
+        val baseY = horizonY - h * 0.04f
+        val topY = h * 0.30f
+        val baseW = w * 0.095f
+        val topW = w * 0.06f
+        val towerPath = Path().apply {
+            moveTo(cx - baseW * 0.5f, baseY)
+            lineTo(cx - topW * 0.5f, topY)
+            lineTo(cx + topW * 0.5f, topY)
+            lineTo(cx + baseW * 0.5f, baseY)
+            close()
+        }
+        when (style) {
+            LighthouseStyle.COTTAGE -> {
+                drawPath(towerPath, Color(0xFFECE8DF))
+                drawRect(Color(0xFF625E58), Offset(cx - baseW * 0.48f, baseY - h * 0.08f), Size(baseW * 0.96f, h * 0.08f))
+                // Keeper's cottage attached on right
+                val cLeft = cx + baseW * 0.28f
+                val cRight = cx + w * 0.26f
+                val cTop = horizonY - h * 0.21f
+                drawRect(Color(0xFFE7E2D8), Offset(cLeft, cTop), Size(cRight - cLeft, baseY - cTop))
+                drawRect(Color(0xFF4A4642), Offset(cLeft, baseY - h * 0.05f), Size(cRight - cLeft, h * 0.05f))
+                val roofPath = Path().apply {
+                    moveTo(cLeft - w * 0.02f, cTop)
+                    lineTo((cLeft + cRight) * 0.5f, cTop - h * 0.11f)
+                    lineTo(cRight + w * 0.02f, cTop)
+                    close()
+                }
+                drawPath(roofPath, Color(0xFF1F242C))
+                // Chimney on right roof slope
+                drawRect(Color(0xFF3E3834), Offset(cRight - w * 0.07f, cTop - h * 0.14f), Size(w * 0.03f, h * 0.09f))
+                // Two glowing cottage windows
+                val winY = cTop + h * 0.06f
+                drawRect(Color(0xFFFFCA68), Offset(cLeft + w * 0.04f, winY), Size(w * 0.035f, h * 0.05f))
+                drawRect(Color(0xFFFFCA68), Offset(cRight - w * 0.08f, winY), Size(w * 0.035f, h * 0.05f))
+            }
+            LighthouseStyle.STRIPED -> {
+                drawPath(towerPath, Color(0xFFEEECE5))
+                drawRect(Color(0xFFC22620), Offset(cx - baseW * 0.42f, (baseY + topY) * 0.48f), Size(baseW * 0.84f, h * 0.09f))
+            }
+            LighthouseStyle.STONE -> {
+                drawPath(towerPath, Color(0xFF7D786F))
+            }
+        }
+
+        // Gallery + Lantern + Conical roof
+        drawRect(Color(0xFF151920), Offset(cx - topW * 0.82f, topY - h * 0.025f), Size(topW * 1.64f, h * 0.03f))
+        drawRect(Color(0xFFFFDC7A), Offset(cx - topW * 0.42f, lanternY - h * 0.035f), Size(topW * 0.84f, h * 0.08f))
+        val capPath = Path().apply {
+            moveTo(cx - topW * 0.65f, lanternY - h * 0.035f)
+            lineTo(cx, lanternY - h * 0.14f)
+            lineTo(cx + topW * 0.65f, lanternY - h * 0.035f)
+            close()
+        }
+        drawPath(capPath, if (style == LighthouseStyle.STRIPED) Color(0xFF8C1916) else Color(0xFF1C2027))
+    }
 }
 
 @Composable

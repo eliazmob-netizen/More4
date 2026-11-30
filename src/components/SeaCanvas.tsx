@@ -423,10 +423,12 @@ export function SeaCanvas({
       smoothTimeSec += smoothedDs;
       const ds = smoothedDs;
 
+      let forceFullBake = false;
       if (timeRevRef.current !== lastTimeRev) {
         lastTimeRev = timeRevRef.current;
         simHours = s.t;
         lutT = -9999;
+        forceFullBake = true;
       }
       if (s.qualityMode !== lastQualityMode) {
         lastQualityMode = s.qualityMode;
@@ -445,6 +447,7 @@ export function SeaCanvas({
         if (simHours >= win.endHour) {
           simHours = win.startHour;
           lutT = -9999;
+          forceFullBake = true;
           callbacksRef.current.onAdvanceSunsetSymphony();
         }
       } else if (s.fastDay) {
@@ -463,11 +466,12 @@ export function SeaCanvas({
       if (Math.abs(wrapDeg(camEff - lastCamEff)) > 0.5 || Math.abs(activeHalfAz - bk.halfAz) > 0.05) {
         lastCamEff = camEff;
         lutT = -9999;
+        forceFullBake = true;
       }
       const lutIntervalMs = singleScreenActive && !s.fastDay ? 280 : 120;
-      if (now - lutT > lutIntervalMs) {
+      if (forceFullBake || now - lutT > lutIntervalMs) {
         lutT = now;
-        updateSceneParams(now, false, camEff, activeHalfAz);
+        updateSceneParams(now, forceFullBake, camEff, activeHalfAz);
       }
       bakeSlice(3);
 
@@ -624,7 +628,13 @@ export function SeaCanvas({
       gl.uniform1f(u1.uSunsetStr, p.sunsetStrength);
       gl.uniform3fv(u1.uObj, p.obj);
       gl.uniform3f(u1.uLook, pit, (gyroRef.current.roll * Math.PI) / 180, 0);
-      gl.uniform3f(u1.uLH, p.lh, p.lhMode === 'fixed' ? 0 : p.lhMode === 'slow' ? 1 : 2, p.lhFixedB);
+      gl.uniform4f(
+        u1.uLH,
+        p.lh,
+        p.lhMode === 'fixed' ? 0 : p.lhMode === 'slow' ? 1 : 2,
+        p.lhFixedB,
+        p.lhStyle === 'cottage' ? 0 : p.lhStyle === 'striped' ? 1 : 2,
+      );
       gl.uniform3f(u1.uCloudLayers, p.cloudLow, p.cloudMid, p.cloudHigh);
       gl.uniform3fv(u1.uSun, p.sun);
       gl.uniform3fv(u1.uSunL, p.sunL);

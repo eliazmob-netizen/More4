@@ -229,7 +229,10 @@ fun SeaScreen(
                 modifier = Modifier
                     .size(48.dp)
                     .pointerInput(Unit) {
-                        detectTapGestures(onTap = { launchLiveWallpaperPicker(context) })
+                        detectTapGestures(onTap = {
+                            viewModel.suppressNextRestartPresets()
+                            launchLiveWallpaperPicker(context)
+                        })
                     }
                     .testTag("quick_wallpaper_button"),
                 shape = CircleShape,
@@ -393,13 +396,17 @@ fun SeaScreen(
                 uiState = uiState,
                 onToggleAuto = {
                     viewModel.onAutoButtonClicked {
+                        viewModel.suppressNextRestartPresets()
                         locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                     }
                 },
                 onSelectTimeOnlyMode = viewModel::onSelectTimeOnlyMode,
                 onToggleGyro = viewModel::onToggleGyro,
                 onCallShip = viewModel::onCallShip,
-                onSetLiveWallpaper = { launchLiveWallpaperPicker(context) },
+                onSetLiveWallpaper = {
+                    viewModel.suppressNextRestartPresets()
+                    launchLiveWallpaperPicker(context)
+                },
                 onFrameAllDay = { viewModel.onFrameAllTogether(night = false) },
                 onFrameTwilightMoon = viewModel::onFrameTwilightMoon,
                 onFrameAugustNight = viewModel::onFrameAugustNight,
@@ -419,6 +426,7 @@ fun SeaScreen(
                 onCamChanged = viewModel::onCamChanged,
                 onToggleLh = viewModel::onToggleLh,
                 onSelectLhMode = viewModel::onSelectLhMode,
+                onSelectLhStyle = viewModel::onSelectLhStyle,
                 onToggleShip = viewModel::onToggleShip,
                 onToggleBirds = viewModel::onToggleBirds,
                 onToggleDrops = viewModel::onToggleDrops,
@@ -505,6 +513,7 @@ fun SeaScreen(
                 onDismiss = viewModel::onClosePresets,
                 onSelectPreset = { presetId ->
                     viewModel.onSelectPreset(presetId) {
+                        viewModel.suppressNextRestartPresets()
                         locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                     }
                 },

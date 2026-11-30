@@ -106,9 +106,9 @@ object AtmosphereMath {
         while (h <= 23.8) {
             val sp = solar(h, lat, doy)
             val elDeg = sp.el / D
-            if (elDeg in 1.6..9.5) {
+            if (elDeg in 1.3..9.5) {
                 val azErr = abs(wrapDeg((sp.az - targetAz) / D))
-                val elPenalty = abs(elDeg - 2.6) * 0.55
+                val elPenalty = abs(elDeg - 2.1) * 0.55
                 val score = azErr + elPenalty
                 if (score < bestScore) {
                     bestScore = score
@@ -155,7 +155,7 @@ object AtmosphereMath {
         val scanMax = min(23.95, st.sunsetHours + 1.5)
         while (h <= scanMax) {
             val elDeg = solar(h, lat, doy).el / D
-            if (elDeg in 4.8..5.6) {
+            if (elDeg in 2.6..3.4) {
                 startHour = h
                 break
             }
@@ -164,7 +164,7 @@ object AtmosphereMath {
         var h2 = startHour
         while (h2 <= scanMax) {
             val elDeg = solar(h2, lat, doy).el / D
-            if (elDeg <= 1.2) {
+            if (elDeg <= 0.6) {
                 endHour = h2
                 break
             }
@@ -176,7 +176,7 @@ object AtmosphereMath {
         return SunsetWindow(startHour = startHour, endHour = endHour)
     }
 
-    fun findSunsetAboveWaterHour(lat: Double, doy: Int, targetElDeg: Double = 2.6): Double {
+    fun findSunsetAboveWaterHour(lat: Double, doy: Int, targetElDeg: Double = 2.2): Double {
         val st = sunTimes(lat, doy)
         var bestH = max(12.0, st.sunsetHours - 0.35)
         var bestDiff = Double.MAX_VALUE

@@ -88,7 +88,7 @@ export function GuideModal({ isOpen, onClose, onOpenPresets }: GuideModalProps) 
                 1. Классический кадр: горизонт 50/50 и маяк в 4-й четверти
               </h3>
               <p className="text-xs leading-relaxed text-slate-300">
-                В пресетах «Живой горизонт», «Свежий бриз», «Ясный полдень» и «Симфония заката» (1–4) линия горизонта проходит ровно посередине экрана (наклон <span className="font-mono-tabular text-amber-200">+5°</span>), а маяк располагается в правой четвёртой четверти (<span className="font-mono-tabular text-amber-200">260.5°</span>).
+                В пресетах «Авторежим», «Свежий бриз», «Ясный полдень» и «Симфония заката» (1–4) линия горизонта проходит ровно посередине экрана (наклон <span className="font-mono-tabular text-amber-200">+5°</span>), а маяк располагается в правой четвёртой четверти (<span className="font-mono-tabular text-amber-200">260.5°</span>).
               </p>
               <p className="text-xs leading-relaxed text-slate-400">
                 Такая композиция оставляет центр и левую часть экрана спокойными — иконки рабочего стола хорошо читаются, а парусники проходят прямо по центру водной глади.

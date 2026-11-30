@@ -39,10 +39,9 @@ const MAIN_PRESETS: MainPresetMeta[] = [
   {
     id: 'auto_full',
     numberLabel: '1',
-    title: 'Живой горизонт',
-    description:
-      'Реальное время, погода за окном и вся флотилия на одном экране: вода 50/50, маяк в правой четверти.',
-    badge: 'Автопогода · Экран 1',
+    title: 'Авторежим',
+    description: 'Реальное время и погода за окном по GPS',
+    badge: 'Автопогода, реальное время, один экран',
     accentClass: 'text-sky-300 border-sky-400/40 bg-sky-500/18',
     icon: Compass,
   },
@@ -52,7 +51,7 @@ const MAIN_PRESETS: MainPresetMeta[] = [
     title: 'Свежий бриз',
     description:
       'Живой ход суток с лёгкими облаками (25%) и спокойным морем (ветер 22%). Фиксированный Экран 1.',
-    badge: 'Реальные часы · Ясное море',
+    badge: 'Реальное время. Только ясная погода, один экран',
     accentClass: 'text-teal-300 border-teal-400/40 bg-teal-500/18',
     icon: Clock,
   },
@@ -62,7 +61,7 @@ const MAIN_PRESETS: MainPresetMeta[] = [
     title: 'Ясный полдень',
     description:
       'Вечный полдень (12:00), лёгкие облака (25%), ветер 22% и лазурная вода на одном экране.',
-    badge: 'Всегда 12:00 · Экран 1',
+    badge: 'Всегда 12 часов дня. Ясная погода. Один экран',
     accentClass: 'text-amber-300 border-amber-400/40 bg-amber-500/18',
     icon: Sun,
   },
@@ -72,7 +71,7 @@ const MAIN_PRESETS: MainPresetMeta[] = [
     title: 'Симфония заката',
     description:
       'Непрерывный закат — после каждых сумерек плавно открывается новая палитра: Золотой → Коралл → Алый → Пастель → Сирень.',
-    badge: 'Цикл всех закатов · Экран 1',
+    badge: 'Всегда закат. Каждые 24 часа новый. Один экран',
     accentClass: 'text-orange-300 border-orange-400/40 bg-orange-500/18',
     icon: Sunset,
   },
