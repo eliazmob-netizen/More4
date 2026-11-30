@@ -1071,7 +1071,8 @@ fun ControlsPanel(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("status_footer_text"),
                 )
-            }
+                }
+                }
             }
             }
         }
