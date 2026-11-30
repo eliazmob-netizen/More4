@@ -22,6 +22,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import android.app.WallpaperManager
+import android.content.Context
+import android.os.Build
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatteryChargingFull
@@ -32,9 +35,11 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Tablet
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.Button
@@ -886,6 +891,14 @@ fun GuideDialog(
                         body = "Проекция камеры автоматически подстраивается под вытянутые смартфоны и широкие планшеты в любой ориентации, сохраняя естественный масштаб солнца, луны и парусов. В «Ручной настройке» доступен ползунок «Оттенок ночи» (от OLED-темноты до светлой видимости волн).",
                     )
 
+                    // Section 6: Lock Screen
+                    GuideSectionCard(
+                        icon = Icons.Rounded.Lock,
+                        iconTint = SunAmber,
+                        title = "6. Обои на заблокированном экране",
+                        body = "При установке обоев выберите «Главный экран и экран блокировки» — тогда на экране блокировки всегда будет отображаться основной рабочий стол (центр с маяком, солнцем, луной и кораблями). Если на Samsung One UI в окне предпросмотра нет пункта блокировки, откройте в меню «Обои» системный список живых обоев или «Обои от Google».",
+                    )
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -959,6 +972,278 @@ private fun GuideSectionCard(
             if (visual != null) {
                 visual()
             }
+        }
+    }
+}
+
+data class WallpaperPlacementStatus(
+    val homeActive: Boolean,
+    val lockActive: Boolean,
+    val supportsSeparateCheck: Boolean,
+)
+
+fun readWallpaperPlacementStatus(context: Context): WallpaperPlacementStatus {
+    return try {
+        val wm = WallpaperManager.getInstance(context)
+        val pkg = context.packageName
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val sysInfo = wm.getWallpaperInfo(WallpaperManager.FLAG_SYSTEM)
+            val lockInfo = wm.getWallpaperInfo(WallpaperManager.FLAG_LOCK)
+            WallpaperPlacementStatus(
+                homeActive = sysInfo?.packageName == pkg,
+                lockActive = lockInfo?.packageName == pkg,
+                supportsSeparateCheck = true,
+            )
+        } else {
+            val active = wm.wallpaperInfo?.packageName == pkg
+            WallpaperPlacementStatus(
+                homeActive = active,
+                lockActive = active,
+                supportsSeparateCheck = false,
+            )
+        }
+    } catch (_: Exception) {
+        WallpaperPlacementStatus(homeActive = false, lockActive = false, supportsSeparateCheck = false)
+    }
+}
+
+@Composable
+fun WallpaperSetupDialog(
+    status: WallpaperPlacementStatus,
+    onDismiss: () -> Unit,
+    onOpenDirectPicker: () -> Unit,
+    onOpenLiveChooser: () -> Unit,
+    onOpenSystemWallpaperChooser: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .padding(14.dp)
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .heightIn(max = 700.dp)
+                .testTag("wallpaper_setup_dialog"),
+            shape = RoundedCornerShape(24.dp),
+            color = GlassSurface,
+            border = BorderStroke(1.dp, GlassBorder),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(GlassSurfaceElevated)
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Wallpaper,
+                            contentDescription = null,
+                            tint = SkyCyan,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = "Живые обои на экранах",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = SeaFoamInk,
+                            )
+                            Text(
+                                text = "Основной рабочий стол и экран блокировки",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MutedSeaInk,
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(ChipBackground, CircleShape),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Закрыть",
+                            tint = SeaFoamInk,
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    // Status badges for Home and Lock screen
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        WallpaperStatusBadge(
+                            icon = Icons.Rounded.PhoneAndroid,
+                            title = "Рабочие столы",
+                            value = if (status.homeActive) "Активны" else "Не выбраны",
+                            active = status.homeActive,
+                            modifier = Modifier.weight(1f),
+                        )
+                        WallpaperStatusBadge(
+                            icon = Icons.Rounded.Lock,
+                            title = "Экран блокировки",
+                            value = when {
+                                status.supportsSeparateCheck && status.lockActive -> "Активны"
+                                status.supportsSeparateCheck -> "Другие обои"
+                                status.homeActive -> "Если выбраны оба"
+                                else -> "Не выбраны"
+                            },
+                            active = status.supportsSeparateCheck && status.lockActive,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFF0C1A2E),
+                        border = BorderStroke(1.dp, GlassBorder),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "Как включить и на заблокированном экране",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = SunAmber,
+                            )
+                            Text(
+                                text = "1. Нажмите кнопку ниже и выберите «Главный экран и экран блокировки» — на блокировке всегда будет основной рабочий стол.\n" +
+                                    "2. На Samsung (One UI) если в прямом окне предлагается только рабочий стол, используйте «Список живых обоев» или «Выбор обоев устройства» (раздел «Живые обои» / приложение Google «Обои»), а в настройках экрана блокировки отключите «Динамический экран блокировки».",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MutedSeaInk,
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = onOpenDirectPicker,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = OceanBlue,
+                            contentColor = Color.White,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("wallpaper_picker_direct_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Wallpaper,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Установить на рабочий стол и блокировку",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onOpenLiveChooser,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, SkyCyan.copy(alpha = 0.55f)),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("wallpaper_picker_list_button"),
+                    ) {
+                        Text(
+                            text = "Открыть системный список живых обоев",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = SkyCyan,
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onOpenSystemWallpaperChooser,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, GlassBorder),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("wallpaper_picker_system_button"),
+                    ) {
+                        Text(
+                            text = "Выбор обоев устройства (Samsung / Google Обои)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = SeaFoamInk,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WallpaperStatusBadge(
+    icon: ImageVector,
+    title: String,
+    value: String,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (active) Color(0xFF0E2B26) else Color(0xFF0C1A2E),
+        border = BorderStroke(
+            1.dp,
+            if (active) Color(0xFF34D399).copy(alpha = 0.6f) else GlassBorder,
+        ),
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (active) Color(0xFF6EE7B7) else SunAmber,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MutedSeaInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = if (active) Color(0xFF6EE7B7) else SeaFoamInk,
+            )
         }
     }
 }

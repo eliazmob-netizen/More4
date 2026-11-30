@@ -1,5 +1,6 @@
 package com.example.wallpaper
 
+import android.app.WallpaperManager
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
@@ -76,6 +77,7 @@ class SeaWallpaperService : WallpaperService() {
         private var prefsJob: Job? = null
         private var glThread: WallpaperGlThread? = null
         private var isEngineVisible = false
+        private var lockOnlyEngine = false
 
         private val renderer: SeaRenderer = SeaRenderer(
             onTelemetry = { _, _, _ -> },
@@ -116,12 +118,36 @@ class SeaWallpaperService : WallpaperService() {
 
         override fun onCreate(surfaceHolder: SurfaceHolder) {
             super.onCreate(surfaceHolder)
+            lockOnlyEngine = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                resolveIsLockOnly(wallpaperFlags)
+            } else {
+                false
+            }
             setTouchEventsEnabled(false)
             renderer.safeTopPx = fallbackStatusBarHeightPx()
 
             prefsJob = engineScope.launch {
                 prefsRepo.preferencesFlow.collect { saved ->
                     applyPreferences(saved)
+                }
+            }
+        }
+
+        private fun resolveIsLockOnly(flags: Int): Boolean {
+            return (flags and WallpaperManager.FLAG_LOCK) != 0 &&
+                (flags and WallpaperManager.FLAG_SYSTEM) == 0
+        }
+
+        override fun onWallpaperFlagsChanged(which: Int) {
+            super.onWallpaperFlagsChanged(which)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val nextLockOnly = resolveIsLockOnly(which)
+                if (nextLockOnly != lockOnlyEngine) {
+                    lockOnlyEngine = nextLockOnly
+                    setTouchEventsEnabled(!lockOnlyEngine && currentState.scrollMode == WallpaperScrollMode.PANORAMA)
+                    synchronized(panLock) {
+                        updatePagePanningLocked()
+                    }
                 }
             }
         }
@@ -300,9 +326,9 @@ class SeaWallpaperService : WallpaperService() {
                 updatePagePanningLocked()
             }
 
-            // Enable touch listener strictly to detect launcher page swipes in PANORAMA mode
-            // (needed on Samsung One UI and launchers that suppress onOffsetsChanged).
-            setTouchEventsEnabled(saved.scrollMode == WallpaperScrollMode.PANORAMA)
+            // Enable touch listener strictly to detect launcher page swipes in PANORAMA mode on Home screens
+            // (never intercept touch swipes on Lock Screen so unlock gestures work normally).
+            setTouchEventsEnabled(!lockOnlyEngine && saved.scrollMode == WallpaperScrollMode.PANORAMA)
 
             renderer.pitD = if (currentState.camPitch.isFinite()) currentState.camPitch else 0.0
             renderer.updateConfig(currentState, timeRevision, qualityRevision)
@@ -318,7 +344,7 @@ class SeaWallpaperService : WallpaperService() {
         }
 
         private fun updatePagePanningLocked() {
-            if (currentState.scrollMode != WallpaperScrollMode.PANORAMA) {
+            if (lockOnlyEngine || currentState.scrollMode != WallpaperScrollMode.PANORAMA) {
                 renderer.yawD = 0.0
                 return
             }
@@ -468,7 +494,7 @@ class SeaWallpaperService : WallpaperService() {
             synchronized(panLock) {
                 nativeOffset = clamped
 
-                if (!isPreview) {
+                if (!isPreview && !lockOnlyEngine) {
                     val first = firstNativeOffsetSeen
                     if (first == null) {
                         firstNativeOffsetSeen = clamped

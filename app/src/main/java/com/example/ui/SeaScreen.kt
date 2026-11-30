@@ -57,6 +57,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -95,14 +98,18 @@ fun SeaScreen(
     val density = LocalDensity.current
     val safeTopPx = WindowInsets.safeDrawing.getTop(density)
     viewModel.renderer.safeTopPx = safeTopPx
+    var showWallpaperSetup by remember { mutableStateOf(false) }
+    var wallpaperStatus by remember { mutableStateOf(readWallpaperPlacementStatus(context)) }
 
     BackHandler(
-        enabled = uiState.showGuideDialog ||
+        enabled = showWallpaperSetup ||
+            uiState.showGuideDialog ||
             uiState.showPresetsMenu ||
             uiState.isFramingHomeCenter ||
             uiState.isControlsOpen,
     ) {
         when {
+            showWallpaperSetup -> showWallpaperSetup = false
             uiState.showGuideDialog -> viewModel.onCloseGuide()
             uiState.showPresetsMenu -> viewModel.onClosePresets()
             uiState.isFramingHomeCenter -> viewModel.onCancelFramingHomeCenter()
@@ -119,7 +126,10 @@ fun SeaScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> viewModel.onResume()
+                Lifecycle.Event.ON_RESUME -> {
+                    wallpaperStatus = readWallpaperPlacementStatus(context)
+                    viewModel.onResume()
+                }
                 Lifecycle.Event.ON_PAUSE -> viewModel.onPause()
                 else -> Unit
             }
@@ -230,8 +240,8 @@ fun SeaScreen(
                     .size(48.dp)
                     .pointerInput(Unit) {
                         detectTapGestures(onTap = {
-                            viewModel.suppressNextRestartPresets()
-                            launchLiveWallpaperPicker(context)
+                            wallpaperStatus = readWallpaperPlacementStatus(context)
+                            showWallpaperSetup = true
                         })
                     }
                     .testTag("quick_wallpaper_button"),
@@ -404,8 +414,8 @@ fun SeaScreen(
                 onToggleGyro = viewModel::onToggleGyro,
                 onCallShip = viewModel::onCallShip,
                 onSetLiveWallpaper = {
-                    viewModel.suppressNextRestartPresets()
-                    launchLiveWallpaperPicker(context)
+                    wallpaperStatus = readWallpaperPlacementStatus(context)
+                    showWallpaperSetup = true
                 },
                 onFrameAllDay = { viewModel.onFrameAllTogether(night = false) },
                 onFrameTwilightMoon = viewModel::onFrameTwilightMoon,
@@ -535,6 +545,25 @@ fun SeaScreen(
                 },
             )
         }
+
+        if (showWallpaperSetup) {
+            WallpaperSetupDialog(
+                status = wallpaperStatus,
+                onDismiss = { showWallpaperSetup = false },
+                onOpenDirectPicker = {
+                    viewModel.suppressNextRestartPresets()
+                    launchLiveWallpaperPicker(context)
+                },
+                onOpenLiveChooser = {
+                    viewModel.suppressNextRestartPresets()
+                    launchLiveWallpaperChooser(context)
+                },
+                onOpenSystemWallpaperChooser = {
+                    viewModel.suppressNextRestartPresets()
+                    launchSystemWallpaperChooser(context)
+                },
+            )
+        }
     }
 }
 
@@ -548,15 +577,28 @@ private fun launchLiveWallpaperPicker(context: Context) {
     try {
         context.startActivity(directIntent)
     } catch (_: ActivityNotFoundException) {
-        try {
-            context.startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
-        } catch (_: Exception) {
-            Toast.makeText(
-                context,
-                context.getString(R.string.status_wallpaper_picker_error),
-                Toast.LENGTH_LONG,
-            ).show()
-        }
+        launchLiveWallpaperChooser(context)
+    } catch (_: Exception) {
+        Toast.makeText(
+            context,
+            context.getString(R.string.status_wallpaper_picker_error),
+            Toast.LENGTH_LONG,
+        ).show()
+    }
+}
+
+private fun launchLiveWallpaperChooser(context: Context) {
+    try {
+        context.startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
+    } catch (_: Exception) {
+        launchSystemWallpaperChooser(context)
+    }
+}
+
+private fun launchSystemWallpaperChooser(context: Context) {
+    try {
+        val pickIntent = Intent(Intent.ACTION_SET_WALLPAPER)
+        context.startActivity(Intent.createChooser(pickIntent, context.getString(R.string.action_set_wallpaper)))
     } catch (_: Exception) {
         Toast.makeText(
             context,
