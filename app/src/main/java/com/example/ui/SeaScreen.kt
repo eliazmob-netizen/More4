@@ -363,7 +363,14 @@ fun SeaScreen(
                             )
                         }
                         Button(
-                            onClick = viewModel::onSaveHomeCenterFrame,
+                            onClick = {
+                                viewModel.onSaveHomeCenterFrame()
+                                Toast.makeText(
+                                    context,
+                                    "Ключевой кадр сохранён",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = OceanBlue,
                                 contentColor = Color.White,
@@ -464,6 +471,8 @@ fun SeaScreen(
                 onOpenPresets = viewModel::onOpenPresets,
                 onOpenGuide = viewModel::onOpenGuide,
                 onNightShadeChanged = viewModel::onNightShadeChanged,
+                onSelectSunPathMode = viewModel::onSelectSunPathMode,
+                onSunsetWaterPosChanged = viewModel::onSunsetWaterPosChanged,
             )
         }
 

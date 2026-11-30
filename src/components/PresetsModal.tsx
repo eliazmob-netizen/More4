@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   BookOpen,
   Bookmark,
@@ -49,8 +49,7 @@ const MAIN_PRESETS: MainPresetMeta[] = [
     id: 'auto_clear_time',
     numberLabel: '2',
     title: 'Свежий бриз',
-    description:
-      'Живой ход суток с лёгкими облаками (25%) и спокойным морем (ветер 22%). Фиксированный Экран 1.',
+    description: 'Живой ход суток с лёгкими облаками и ясным небом.',
     badge: 'Реальное время. Только ясная погода, один экран',
     accentClass: 'text-teal-300 border-teal-400/40 bg-teal-500/18',
     icon: Clock,
@@ -59,8 +58,7 @@ const MAIN_PRESETS: MainPresetMeta[] = [
     id: 'clear_noon',
     numberLabel: '3',
     title: 'Ясный полдень',
-    description:
-      'Вечный полдень (12:00), лёгкие облака (25%), ветер 22% и лазурная вода на одном экране.',
+    description: 'Вечный полдень (12:00), лёгкий ветер с редкими облаками и лазурная вода.',
     badge: 'Всегда 12 часов дня. Ясная погода. Один экран',
     accentClass: 'text-amber-300 border-amber-400/40 bg-amber-500/18',
     icon: Sun,
@@ -89,6 +87,13 @@ export function PresetsModal({
 }: PresetsModalProps) {
   const [editingId, setEditingId] = useState<CustomPresetSlot['id'] | null>(null);
   const [draftName, setDraftName] = useState('');
+  const [recentlySavedSlotId, setRecentlySavedSlotId] = useState<CustomPresetSlot['id'] | null>(null);
+
+  useEffect(() => {
+    if (!recentlySavedSlotId) return;
+    const timer = window.setTimeout(() => setRecentlySavedSlotId(null), 2200);
+    return () => window.clearTimeout(timer);
+  }, [recentlySavedSlotId]);
 
   if (!isOpen) return null;
 
@@ -220,22 +225,31 @@ export function PresetsModal({
               <span className="text-xs font-bold tracking-wide text-white uppercase">
                 6–8 · Мои пресеты
               </span>
-              <span className="text-[11px] font-medium text-slate-300">
-                Нажмите ✏️ для переименования
-              </span>
+              {recentlySavedSlotId ? (
+                <span className="rounded-lg border border-emerald-400 bg-emerald-500/25 px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">
+                  Сохранено: {customSlots.find((c) => c.id === recentlySavedSlotId)?.name} ✓
+                </span>
+              ) : (
+                <span className="text-[11px] font-medium text-slate-300">
+                  Нажмите ✏️ для переименования
+                </span>
+              )}
             </div>
 
             <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
               {customSlots.map((slot, index) => {
                 const isSelected = activePresetId === slot.id;
                 const isEditing = editingId === slot.id;
+                const isJustSaved = recentlySavedSlotId === slot.id;
                 return (
                   <div
                     key={slot.id}
                     className={`flex flex-col justify-between rounded-xl border p-3 transition ${
-                      isSelected
-                        ? 'border-amber-400/80 bg-[#142946]'
-                        : 'border-white/14 bg-white/[0.05]'
+                      isJustSaved
+                        ? 'border-emerald-400 bg-[#0e2b26] shadow-[0_0_0_1px_rgba(52,211,153,0.3)]'
+                        : isSelected
+                          ? 'border-amber-400/80 bg-[#142946]'
+                          : 'border-white/14 bg-white/[0.05]'
                     }`}
                   >
                     <div>
@@ -283,10 +297,16 @@ export function PresetsModal({
                         </p>
                       )}
 
-                      <p className="mt-1 text-[11px] font-medium leading-snug text-slate-200/85">
-                        {slot.saved
-                          ? 'Ваша сохранённая сцена — нажмите для запуска или ✏️ для имени.'
-                          : 'Пока пусто — настройте сцену и нажмите «Сохранить».'}
+                      <p
+                        className={`mt-1 text-[11px] font-medium leading-snug ${
+                          isJustSaved ? 'text-emerald-300' : 'text-slate-200/85'
+                        }`}
+                      >
+                        {isJustSaved
+                          ? 'Сцена сохранена! Нажмите «Выбрано» или закройте меню.'
+                          : slot.saved
+                            ? 'Ваша сохранённая сцена — нажмите для запуска или ✏️ для имени.'
+                            : 'Пока пусто — настройте сцену и нажмите «Сохранить».'}
                       </p>
                     </div>
 
@@ -307,12 +327,19 @@ export function PresetsModal({
                       </button>
                       <button
                         type="button"
-                        onClick={() => onSaveCustomSlot(slot.id)}
+                        onClick={() => {
+                          onSaveCustomSlot(slot.id);
+                          setRecentlySavedSlotId(slot.id);
+                        }}
                         title="Сохранить текущую сцену в этот слот"
-                        className="inline-flex items-center gap-1 rounded-lg border border-sky-300/25 bg-sky-500/15 px-2.5 py-1.5 text-xs font-medium text-sky-100 transition hover:bg-sky-500/25"
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs transition ${
+                          isJustSaved
+                            ? 'border-emerald-400 bg-emerald-500/25 font-bold text-emerald-200'
+                            : 'border-sky-300/25 bg-sky-500/15 font-medium text-sky-100 hover:bg-sky-500/25'
+                        }`}
                       >
-                        <Bookmark className="h-3 w-3" />
-                        <span>Сохранить</span>
+                        {isJustSaved ? <Check className="h-3 w-3" /> : <Bookmark className="h-3 w-3" />}
+                        <span>{isJustSaved ? 'Сохранено!' : 'Сохранить'}</span>
                       </button>
                     </div>
                   </div>

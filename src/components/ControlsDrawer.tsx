@@ -480,6 +480,110 @@ export function ControlsDrawer({
                     </label>
                   </div>
                 </div>
+
+                <div className={`md:col-span-2 ${mainSectionClass}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className={mainHeadingClass}>Траектория солнца</span>
+                    <span className="text-[11px] text-slate-300/80">
+                      {seaState.sunPathMode === 'anchored'
+                        ? 'Точка заката фиксирована вдоль воды'
+                        : 'Астрономический азимут по сезону'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onUpdateState({ sunPathMode: 'natural' }, true)}
+                      className={`rounded-lg px-3 py-2 text-xs font-semibold transition whitespace-nowrap ${
+                        seaState.sunPathMode === 'natural'
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'border border-white/12 bg-white/[0.05] text-slate-200 hover:bg-white/12'
+                      }`}
+                    >
+                      Естественная (по сезону)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateState({ sunPathMode: 'anchored' }, true)}
+                      className={`rounded-lg px-3 py-2 text-xs font-semibold transition whitespace-nowrap ${
+                        seaState.sunPathMode === 'anchored'
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'border border-white/12 bg-white/[0.05] text-slate-200 hover:bg-white/12'
+                      }`}
+                    >
+                      Точка заката на воде
+                    </button>
+                  </div>
+
+                  {seaState.sunPathMode === 'anchored' && (
+                    <div className="space-y-2.5 pt-1">
+                      <svg
+                        viewBox="0 0 320 44"
+                        preserveAspectRatio="none"
+                        className="h-11 w-full rounded-xl border border-white/12"
+                      >
+                        <defs>
+                          <linearGradient id="horizonBarSky" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#153257" />
+                            <stop offset="96%" stopColor="#8A4B38" />
+                            <stop offset="100%" stopColor="#0A2845" />
+                          </linearGradient>
+                          <linearGradient id="horizonBarSea" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#0A2845" />
+                            <stop offset="100%" stopColor="#051322" />
+                          </linearGradient>
+                        </defs>
+                        <rect x="0" y="0" width="320" height="27" fill="url(#horizonBarSky)" />
+                        <rect x="0" y="27" width="320" height="17" fill="url(#horizonBarSea)" />
+                        <line x1="80" y1="4" x2="80" y2="40" stroke="white" strokeOpacity="0.22" strokeDasharray="4 4" strokeWidth="1.2" />
+                        <line x1="160" y1="4" x2="160" y2="40" stroke="white" strokeOpacity="0.22" strokeDasharray="4 4" strokeWidth="1.2" />
+                        <line x1="240" y1="4" x2="240" y2="40" stroke="white" strokeOpacity="0.22" strokeDasharray="4 4" strokeWidth="1.2" />
+                        <line x1="0" y1="27" x2="320" y2="27" stroke="white" strokeOpacity="0.45" strokeWidth="1.3" />
+                        {/* Маяк в 4-й четверти (~83%) */}
+                        <rect x="262.5" y="10" width="6" height="17" fill="#ECE8DF" />
+                        <circle cx="265.5" cy="9" r="3" fill="#FFE082" />
+                        {/* Точка захода солнца вдоль воды */}
+                        <circle
+                          cx={Math.max(10, Math.min(310, seaState.sunsetWaterPos * 320))}
+                          cy="23"
+                          r="11"
+                          fill="#FF9E44"
+                          fillOpacity="0.34"
+                        />
+                        <circle
+                          cx={Math.max(10, Math.min(310, seaState.sunsetWaterPos * 320))}
+                          cy="23"
+                          r="5.5"
+                          fill="#FFD166"
+                          stroke="#FFFFFF"
+                          strokeWidth="1.3"
+                        />
+                      </svg>
+
+                      <SliderRow
+                        label="Вход в воду"
+                        valueText={`${Math.round(seaState.sunsetWaterPos * 100)}%`}
+                        value={seaState.sunsetWaterPos}
+                        min={0}
+                        max={1}
+                        step={0.01}
+                        onChange={(v) => onUpdateState({ sunPathMode: 'anchored', sunsetWaterPos: v }, true)}
+                      />
+
+                      <button
+                        type="button"
+                        onClick={() => onUpdateState({ sunPathMode: 'anchored', sunsetWaterPos: 0.66 }, true)}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap ${
+                          Math.abs(seaState.sunsetWaterPos - 0.66) < 0.03
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'border border-white/12 bg-white/[0.05] text-slate-200 hover:bg-white/12'
+                        }`}
+                      >
+                        У маяка (3-я четверть · 66%)
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 

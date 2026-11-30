@@ -98,7 +98,33 @@ object AtmosphereMath {
         return SunTimes(up ?: 6.0, dn ?: 20.0)
     }
 
-    fun findSunsetLighthouseHour(lat: Double, doy: Int, targetCamDeg: Double = 263.0): Double {
+    fun solarAdjusted(
+        h: Double,
+        lat: Double,
+        doy: Int,
+        sunPathMode: SunPathMode = SunPathMode.NATURAL,
+        sunsetWaterPos: Double = 0.66,
+        camDeg: Double = 260.5,
+    ): SolarPos {
+        val raw = solar(h, lat, doy)
+        if (sunPathMode != SunPathMode.ANCHORED) return raw
+        val st = sunTimes(lat, doy)
+        val natSunsetAz = solar(st.sunsetHours, lat, doy).az
+        val targetSunsetCompass = camDeg + (clamp(sunsetWaterPos, 0.0, 1.0) - 0.5) * 22.0
+        val targetSunsetAz = (targetSunsetCompass - 180.0) * D
+        val deltaAz = wrapDeg((targetSunsetAz - natSunsetAz) / D) * D
+        return SolarPos(el = raw.el, az = raw.az + deltaAz)
+    }
+
+    fun findSunsetLighthouseHour(
+        lat: Double,
+        doy: Int,
+        targetCamDeg: Double = 263.0,
+        sunPathMode: SunPathMode = SunPathMode.NATURAL,
+    ): Double {
+        if (sunPathMode == SunPathMode.ANCHORED) {
+            return findSunsetAboveWaterHour(lat, doy, 2.1)
+        }
         val targetAz = (targetCamDeg - 180.0) * D
         var bestH = 18.0
         var bestScore = Double.MAX_VALUE
@@ -431,7 +457,7 @@ object AtmosphereMath {
     fun frameParams(s: SeaState, nowMs: Long): FrameParams {
         val camE = s.camEff
         val camAz = (camE - 180.0) * D
-        val sp = solar(s.t, s.lat, s.doy)
+        val sp = solarAdjusted(s.t, s.lat, s.doy, s.sunPathMode, s.sunsetWaterPos, s.cam)
         val sun = camVec(sp.el, sp.az, camAz)
         val elDeg = sp.el / D
         val ex = 0.9 * 10.0.pow(clamp(-elDeg, 0.0, 10.0) * 0.2)
@@ -556,9 +582,12 @@ object AtmosphereMath {
         nowMs: Long,
         scenicMoon: Boolean = false,
         autoMode: Boolean = false,
+        sunPathMode: SunPathMode = SunPathMode.NATURAL,
+        sunsetWaterPos: Double = 0.66,
+        camBase: Double = camEff,
     ): CameraViewParams {
         val camAz = (camEff - 180.0) * D
-        val sp = solar(t, lat, doy)
+        val sp = solarAdjusted(t, lat, doy, sunPathMode, sunsetWaterPos, camBase)
         val sun = camVec(sp.el, sp.az, camAz)
         val la = lat * D
         val moon: DoubleArray = if (scenicMoon && !autoMode) {

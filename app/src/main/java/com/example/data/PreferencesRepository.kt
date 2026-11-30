@@ -17,6 +17,7 @@ import com.example.simulation.SeaState
 import com.example.simulation.ShipId
 import com.example.simulation.ShipQuality
 import com.example.simulation.ShipRotationMode
+import com.example.simulation.SunPathMode
 import com.example.simulation.SunsetMode
 import com.example.simulation.SunsetVariantId
 import com.example.simulation.WallpaperScrollMode
@@ -76,6 +77,8 @@ data class SavedPreferences(
     val precipitationMm: Double = 0.0,
     val nightShade: Double = 0.0,
     val sunsetSymphony: Boolean = false,
+    val sunPathMode: SunPathMode = SunPathMode.ANCHORED,
+    val sunsetWaterPos: Double = 0.66,
     val activePresetId: PresetId = PresetId.DAILY_SUNSET,
     val customSlots: List<CustomPresetSlot> = defaultCustomSlots(),
 )
@@ -129,6 +132,8 @@ class PreferencesRepository(private val context: Context) {
         val PRECIPITATION_MM = doublePreferencesKey("sea_precipitation_mm")
         val NIGHT_SHADE = doublePreferencesKey("sea_night_shade")
         val SUNSET_SYMPHONY = booleanPreferencesKey("sea_sunset_symphony")
+        val SUN_PATH_MODE = stringPreferencesKey("sea_sun_path_mode")
+        val SUNSET_WATER_POS = doublePreferencesKey("sea_sunset_water_pos")
         val ACTIVE_PRESET_ID = stringPreferencesKey("sea_active_preset_id")
         val CUSTOM_SLOTS_JSON = stringPreferencesKey("sea_custom_slots_json")
     }
@@ -167,6 +172,9 @@ class PreferencesRepository(private val context: Context) {
         val activePresetId = prefs[Keys.ACTIVE_PRESET_ID]?.let { raw ->
             PresetId.entries.firstOrNull { it.id == raw || it.name == raw }
         } ?: PresetId.DAILY_SUNSET
+        val sunPathMode = prefs[Keys.SUN_PATH_MODE]?.let { raw ->
+            SunPathMode.entries.firstOrNull { it.name == raw }
+        } ?: SunPathMode.ANCHORED
         val customSlots = decodeCustomSlots(prefs[Keys.CUSTOM_SLOTS_JSON])
         SavedPreferences(
             autoMode = prefs[Keys.AUTO_MODE] ?: false,
@@ -216,6 +224,8 @@ class PreferencesRepository(private val context: Context) {
             precipitationMm = prefs[Keys.PRECIPITATION_MM] ?: 0.0,
             nightShade = (prefs[Keys.NIGHT_SHADE] ?: 0.0).coerceIn(-0.6, 0.8),
             sunsetSymphony = prefs[Keys.SUNSET_SYMPHONY] ?: false,
+            sunPathMode = sunPathMode,
+            sunsetWaterPos = (prefs[Keys.SUNSET_WATER_POS] ?: 0.66).coerceIn(0.0, 1.0),
             activePresetId = activePresetId,
             customSlots = customSlots,
         )
@@ -292,6 +302,8 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.PRECIPITATION_MM] = state.precipitationMm
             prefs[Keys.NIGHT_SHADE] = state.nightShade
             prefs[Keys.SUNSET_SYMPHONY] = state.sunsetSymphony
+            prefs[Keys.SUN_PATH_MODE] = state.sunPathMode.name
+            prefs[Keys.SUNSET_WATER_POS] = state.sunsetWaterPos
         }
     }
 
@@ -379,6 +391,8 @@ class PreferencesRepository(private val context: Context) {
                 put("selectedShipId", state.selectedShipId.name)
                 put("shipRotationMode", state.shipRotationMode.name)
                 put("shipQuality", state.shipQuality.name)
+                put("sunPathMode", state.sunPathMode.name)
+                put("sunsetWaterPos", state.sunsetWaterPos)
             }.toString()
         }
 
@@ -425,6 +439,8 @@ class PreferencesRepository(private val context: Context) {
                     selectedShipId = ShipId.entries.firstOrNull { it.name == o.optString("selectedShipId") } ?: base.selectedShipId,
                     shipRotationMode = ShipRotationMode.entries.firstOrNull { it.name == o.optString("shipRotationMode") } ?: base.shipRotationMode,
                     shipQuality = ShipQuality.entries.firstOrNull { it.name == o.optString("shipQuality") } ?: base.shipQuality,
+                    sunPathMode = SunPathMode.entries.firstOrNull { it.name == o.optString("sunPathMode") } ?: base.sunPathMode,
+                    sunsetWaterPos = o.optDouble("sunsetWaterPos", base.sunsetWaterPos).coerceIn(0.0, 1.0),
                 )
             } catch (_: Exception) {
                 base

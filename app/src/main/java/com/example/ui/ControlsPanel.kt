@@ -75,6 +75,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -93,6 +95,7 @@ import com.example.simulation.ShipCatalog
 import com.example.simulation.ShipId
 import com.example.simulation.ShipQuality
 import com.example.simulation.ShipRotationMode
+import com.example.simulation.SunPathMode
 import com.example.simulation.SunsetMode
 import com.example.simulation.SunsetPalettes
 import com.example.simulation.TimePreset
@@ -165,6 +168,8 @@ fun ControlsPanel(
     onOpenPresets: () -> Unit = {},
     onOpenGuide: () -> Unit = {},
     onNightShadeChanged: (Double) -> Unit = {},
+    onSelectSunPathMode: (SunPathMode) -> Unit = {},
+    onSunsetWaterPosChanged: (Double) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val s = uiState.seaState
@@ -443,6 +448,120 @@ fun ControlsPanel(
                         selected = isSelected,
                         onClick = { onSelectSunsetMode(targetMode) },
                         testTag = "sunset_variant_${variantId.name.lowercase()}",
+                    )
+                }
+            }
+
+            // Solar trajectory & sunset horizon entry point
+            Text(
+                text = stringResource(R.string.sun_path_title),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = SeaFoamInk,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PresetChip(
+                    label = stringResource(R.string.sun_path_natural),
+                    selected = s.sunPathMode == SunPathMode.NATURAL,
+                    onClick = { onSelectSunPathMode(SunPathMode.NATURAL) },
+                    testTag = "sun_path_natural",
+                )
+                PresetChip(
+                    label = stringResource(R.string.sun_path_anchored),
+                    selected = s.sunPathMode == SunPathMode.ANCHORED,
+                    onClick = { onSelectSunPathMode(SunPathMode.ANCHORED) },
+                    testTag = "sun_path_anchored",
+                )
+            }
+            if (s.sunPathMode == SunPathMode.ANCHORED) {
+                val sunPos = s.sunsetWaterPos.toFloat().coerceIn(0f, 1f)
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(10.dp)),
+                ) {
+                    val w = size.width
+                    val h = size.height
+                    val horizonY = h * 0.62f
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0f to Color(0xFF153257),
+                            0.6f to Color(0xFF8A4B38),
+                            0.62f to Color(0xFF0A2845),
+                            1f to Color(0xFF051322),
+                        ),
+                    )
+                    // 4 quarter dividers
+                    for (q in 1..3) {
+                        val qx = w * (q / 4f)
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.22f),
+                            start = Offset(qx, 4f),
+                            end = Offset(qx, h - 4f),
+                            strokeWidth = 1.5f,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)),
+                        )
+                    }
+                    // Horizon line
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.45f),
+                        start = Offset(0f, horizonY),
+                        end = Offset(w, horizonY),
+                        strokeWidth = 1.5f,
+                    )
+                    // Lighthouse marker at ~83% (4th quarter right)
+                    val lhX = w * 0.83f
+                    drawRect(
+                        color = Color(0xFFECE8DF),
+                        topLeft = Offset(lhX - 3f, horizonY - 18f),
+                        size = Size(6f, 18f),
+                    )
+                    drawCircle(
+                        color = Color(0xFFFFE082),
+                        radius = 3.5f,
+                        center = Offset(lhX, horizonY - 19f),
+                    )
+                    // Anchored Sunset Sun marker along horizon
+                    val sunX = (w * sunPos).coerceIn(10f, w - 10f)
+                    drawCircle(
+                        color = Color(0x55FF9E44),
+                        radius = 12f,
+                        center = Offset(sunX, horizonY - 4f),
+                    )
+                    drawCircle(
+                        color = Color(0xFFFFD166),
+                        radius = 6f,
+                        center = Offset(sunX, horizonY - 4f),
+                    )
+                    drawCircle(
+                        color = Color.White,
+                        radius = 6.5f,
+                        center = Offset(sunX, horizonY - 4f),
+                        style = Stroke(width = 1.5f),
+                    )
+                }
+                SeaSliderRow(
+                    label = stringResource(R.string.label_sunset_water),
+                    icon = Icons.Rounded.WbSunny,
+                    value = sunPos,
+                    valueRange = 0f..1f,
+                    trailingText = "${(sunPos * 100f).roundToInt()}%",
+                    onValueChange = { onSunsetWaterPosChanged(it.toDouble()) },
+                    testTag = "slider_sunset_water_pos",
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    PresetChip(
+                        label = stringResource(R.string.sunset_near_lighthouse),
+                        selected = abs(s.sunsetWaterPos - 0.66) < 0.03,
+                        onClick = { onSunsetWaterPosChanged(0.66) },
+                        testTag = "sunset_anchor_lighthouse",
                     )
                 }
             }

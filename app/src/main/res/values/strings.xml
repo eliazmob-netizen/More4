@@ -108,4 +108,9 @@
     <string name="night_reset">Сброс 0%</string>
     <string name="explore_active_hint">Временный осмотр</string>
     <string name="explore_reset_frame">Вернуть кадр</string>
+    <string name="sun_path_title">Траектория солнца</string>
+    <string name="sun_path_natural">Естественная (по сезону)</string>
+    <string name="sun_path_anchored">Точка заката на воде</string>
+    <string name="label_sunset_water">Вход в воду</string>
+    <string name="sunset_near_lighthouse">У маяка (3-я четверть · 66%)</string>
 </resources>

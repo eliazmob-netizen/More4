@@ -53,10 +53,12 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -110,7 +112,7 @@ private val MAIN_PRESET_ITEMS = listOf(
         id = PresetId.AUTO_CLEAR_TIME,
         number = "2",
         title = "Свежий бриз",
-        caption = "Живой ход суток с лёгкими облаками и спокойным морем",
+        caption = "Живой ход суток с лёгкими облаками и ясным небом.",
         badge = "Реальное время. Только ясная погода, один экран",
         accent = Color(0xFF4CD4B0),
         icon = Icons.Rounded.Schedule,
@@ -119,7 +121,7 @@ private val MAIN_PRESET_ITEMS = listOf(
         id = PresetId.CLEAR_NOON,
         number = "3",
         title = "Ясный полдень",
-        caption = "Вечный полдень (12:00), лёгкие облака и лазурная вода",
+        caption = "Вечный полдень (12:00), лёгкий ветер с редкими облаками и лазурная вода.",
         badge = "Всегда 12 часов дня. Ясная погода. Один экран",
         accent = SunAmber,
         icon = Icons.Rounded.WbSunny,
@@ -147,6 +149,14 @@ fun PresetsDialog(
 ) {
     var editingSlotId by remember { mutableStateOf<PresetId?>(null) }
     var draftName by remember { mutableStateOf("") }
+    var recentlySavedSlotId by remember { mutableStateOf<PresetId?>(null) }
+
+    LaunchedEffect(recentlySavedSlotId) {
+        if (recentlySavedSlotId != null) {
+            delay(2200L)
+            recentlySavedSlotId = null
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -326,11 +336,28 @@ fun PresetsDialog(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = SeaFoamInk,
                                     )
-                                    Text(
-                                        text = "Нажмите ✏️ для переименования",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MutedSeaInk,
-                                    )
+                                    val savedBannerSlot = customSlots.firstOrNull { it.id == recentlySavedSlotId }
+                                    if (savedBannerSlot != null) {
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = Color(0xFF10B981).copy(alpha = 0.25f),
+                                            border = BorderStroke(1.dp, Color(0xFF34D399)),
+                                        ) {
+                                            Text(
+                                                text = "Сохранено: ${savedBannerSlot.name} ✓",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF6EE7B7),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            )
+                                        }
+                                    } else {
+                                        Text(
+                                            text = "Нажмите ✏️ для переименования",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MutedSeaInk,
+                                        )
+                                    }
                                 }
 
                                 if (isTabletWide) {
@@ -343,6 +370,7 @@ fun PresetsDialog(
                                                 number = "${6 + idx}",
                                                 slot = slot,
                                                 selected = activePresetId == slot.id,
+                                                justSaved = recentlySavedSlotId == slot.id,
                                                 isEditing = editingSlotId == slot.id,
                                                 draftName = draftName,
                                                 onDraftChange = { draftName = it },
@@ -355,7 +383,10 @@ fun PresetsDialog(
                                                     editingSlotId = null
                                                 },
                                                 onSelect = { onSelectPreset(slot.id) },
-                                                onSave = { onSaveCustomSlot(slot.id) },
+                                                onSave = {
+                                                    onSaveCustomSlot(slot.id)
+                                                    recentlySavedSlotId = slot.id
+                                                },
                                                 modifier = Modifier.weight(1f),
                                             )
                                         }
@@ -367,6 +398,7 @@ fun PresetsDialog(
                                                 number = "${6 + idx}",
                                                 slot = slot,
                                                 selected = activePresetId == slot.id,
+                                                justSaved = recentlySavedSlotId == slot.id,
                                                 isEditing = editingSlotId == slot.id,
                                                 draftName = draftName,
                                                 onDraftChange = { draftName = it },
@@ -379,7 +411,10 @@ fun PresetsDialog(
                                                     editingSlotId = null
                                                 },
                                                 onSelect = { onSelectPreset(slot.id) },
-                                                onSave = { onSaveCustomSlot(slot.id) },
+                                                onSave = {
+                                                    onSaveCustomSlot(slot.id)
+                                                    recentlySavedSlotId = slot.id
+                                                },
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
                                         }
@@ -557,6 +592,7 @@ private fun CustomPresetCard(
     number: String,
     slot: CustomPresetSlot,
     selected: Boolean,
+    justSaved: Boolean,
     isEditing: Boolean,
     draftName: String,
     onDraftChange: (String) -> Unit,
@@ -568,8 +604,19 @@ private fun CustomPresetCard(
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = if (selected) Color(0xFF142946) else Color(0xFF0F2038),
-        border = BorderStroke(1.dp, if (selected) SunAmber else GlassBorder),
+        color = when {
+            justSaved -> Color(0xFF0E2B26)
+            selected -> Color(0xFF142946)
+            else -> Color(0xFF0F2038)
+        },
+        border = BorderStroke(
+            width = if (justSaved) 1.5.dp else 1.dp,
+            color = when {
+                justSaved -> Color(0xFF34D399)
+                selected -> SunAmber
+                else -> GlassBorder
+            },
+        ),
         modifier = modifier,
     ) {
         Column(
@@ -645,13 +692,13 @@ private fun CustomPresetCard(
             }
 
             Text(
-                text = if (slot.saved) {
-                    "Ваша сохранённая сцена — нажмите для запуска или ✏️ для имени"
-                } else {
-                    "Пока пусто — настройте вид и нажмите «Сохранить»"
+                text = when {
+                    justSaved -> "Сцена сохранена! Нажмите «Выбрано» или сверните окно."
+                    slot.saved -> "Ваша сохранённая сцена — нажмите для запуска или ✏️ для имени"
+                    else -> "Пока пусто — настройте вид и нажмите «Сохранить»"
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = MutedSeaInk,
+                color = if (justSaved) Color(0xFF6EE7B7) else MutedSeaInk,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -682,20 +729,24 @@ private fun CustomPresetCard(
                 OutlinedButton(
                     onClick = onSave,
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, SkyCyan.copy(alpha = 0.5f)),
+                    border = BorderStroke(
+                        1.dp,
+                        if (justSaved) Color(0xFF34D399) else SkyCyan.copy(alpha = 0.5f),
+                    ),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Bookmark,
+                        imageVector = if (justSaved) Icons.Rounded.Check else Icons.Rounded.Bookmark,
                         contentDescription = null,
-                        tint = SkyCyan,
+                        tint = if (justSaved) Color(0xFF6EE7B7) else SkyCyan,
                         modifier = Modifier.size(14.dp),
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "Сохранить",
+                        text = if (justSaved) "Сохранено!" else "Сохранить",
                         style = MaterialTheme.typography.labelMedium,
-                        color = SkyCyan,
+                        fontWeight = if (justSaved) FontWeight.Bold else FontWeight.Medium,
+                        color = if (justSaved) Color(0xFF6EE7B7) else SkyCyan,
                     )
                 }
             }
@@ -891,12 +942,39 @@ fun GuideDialog(
                         body = "Проекция камеры автоматически подстраивается под вытянутые смартфоны и широкие планшеты в любой ориентации, сохраняя естественный масштаб солнца, луны и парусов. В «Ручной настройке» доступен ползунок «Оттенок ночи» (от OLED-темноты до светлой видимости волн).",
                     )
 
-                    // Section 6: Lock Screen
+                    // Section 6: Solar trajectory & sunset horizon slider
+                    GuideSectionCard(
+                        icon = Icons.Rounded.WbSunny,
+                        iconTint = SunAmber,
+                        title = "6. Траектория солнца и точка заката у маяка",
+                        body = "Из-за смены времён года настоящее солнце летом заходит севернее (правее), а зимой — южнее (левее). Чтобы закат всегда оставался рядом с маяком в третьей четверти экрана:\n" +
+                            "• «Точка заката на воде» (включено по умолчанию) фиксирует точку захода солнца по горизонтали на 66% ширины экрана — прямо слева от маяка в 3-й четверти, независимо от сезона.\n" +
+                            "• Ползунок «Вход в воду» (0–100%) и шкала с горизонтом позволяют вручную сдвинуть точку заката в любое место вдоль воды (0% — левый край, 50% — центр, 66% — у маяка, 83% — прямо за башней маяка).\n" +
+                            "• «Естественная (по сезону)» возвращает реальный астрономический азимут заката для вашей широты и даты.",
+                    )
+
+                    // Section 7: Panorama & Lock Screen
                     GuideSectionCard(
                         icon = Icons.Rounded.Lock,
-                        iconTint = SunAmber,
-                        title = "6. Обои на заблокированном экране",
-                        body = "При установке обоев выберите «Главный экран и экран блокировки» — тогда на экране блокировки всегда будет отображаться основной рабочий стол (центр с маяком, солнцем, луной и кораблями). Если на Samsung One UI в окне предпросмотра нет пункта блокировки, откройте в меню «Обои» системный список живых обоев или «Обои от Google».",
+                        iconTint = Color(0xFFFF8F5A),
+                        title = "7. Листание экранов (панорама) и экран блокировки",
+                        body = "В блоке «Поведение на рабочем столе» выберите «Двигаются при листании», укажите число столов и номер центрального (главного) экрана. Нажмите «Выставить кадр пальцем» и сохраните центральный вид — после этого рабочие столы будут плавно сдвигаться относительно выбранного центра (включая Honor MagicOS и Samsung One UI).\n" +
+                            "При установке обоев выберите «Главный экран и экран блокировки» (или откройте системный список / Google «Обои»). На экране блокировки сервис автоматически показывает центр главного стола и не мешает свайпу разблокировки. Важно: прошивки Honor MagicOS (например, Honor 200 Pro) на уровне системы ограничивают сторонние живые обои только рабочими столами, оставляя на блокировке встроенный «Журнал / Темы» — на Pixel, Xiaomi, Samsung, Motorola и Nothing блокировка работает штатно.",
+                    )
+
+                    // Section 8: Complete Settings Reference (item by item)
+                    GuideSectionCard(
+                        icon = Icons.Rounded.Tune,
+                        iconTint = SkyCyan,
+                        title = "8. Справочник по каждому пункту настроек",
+                        body = "• Пресеты 1–4: «Авторежим» (GPS-погода + реальное время, 1 экран), «Свежий бриз» (реальное время, ясная погода), «Ясный полдень» (12:00), «Симфония заката» (непрерывный закат со сменой палитр).\n" +
+                            "• Пресеты 5–8: «Ручная настройка» (открывает панель), «Мои пресеты 6–8» (сохранение своей сцены кнопкой «Сохранить» и переименование через ✏️).\n" +
+                            "• Верхние кнопки: «Авто» (время и погода по GPS), «Только время» (часы идут сами, погода вручную), «Гироскоп» (поворот обзора наклоном), «Корабль» (вызвать судно), «Живые обои» (установка и статус экранов).\n" +
+                            "• Сцены и цвета: «Радуга», «Закат и маяк», «Закат + луна», «Август и маяк», «Облачная ночь», «Ночь и маяк»; погодные пресеты (Штиль–Туман) и время суток; профиль «Красота / Реальные цвета»; 5 палитр заката + случайный перебор.\n" +
+                            "• Ползунки: Время (0–24ч), Ветер (высота волн и пенные барашки), Облака (плотность слоёв), Дождь (ливень и капли), Туман (дымка), Взгляд (азимут камеры 0–360°), Оттенок ночи (от глубокой OLED-ночи до светлых волн).\n" +
+                            "• Переключатели и HUD: «Погода на обоях» и «Высота инфо» (город, °C, осадки), Корабль, Чайки, Луна в кадре, Капли на экране, Быстрый корабль, Время по часам, Сутки за минуту, FPS, Поиск города по названию, Качество графики (Авто / Эконом 30 к/с / Максимум).\n" +
+                            "• Вкладка «Корабли»: выбор судна (Большой трёхмачтовый Вингилот с 7 парами вёсел или Малый однопарусный), показ одного или ротация всего флота, качество 3D-детализации.\n" +
+                            "• Вкладка «Маяки»: вкл/выкл маяка, выбор архитектуры («Маяк с домиком», «Полосатый», «Каменный») и скорость вращения луча («Неподвижно», «Медленно», «Быстро»).",
                     )
 
                     Row(
@@ -1130,7 +1208,8 @@ fun WallpaperSetupDialog(
                             )
                             Text(
                                 text = "1. Нажмите кнопку ниже и выберите «Главный экран и экран блокировки» — на блокировке всегда будет основной рабочий стол.\n" +
-                                    "2. На Samsung (One UI) если в прямом окне предлагается только рабочий стол, используйте «Список живых обоев» или «Выбор обоев устройства» (раздел «Живые обои» / приложение Google «Обои»), а в настройках экрана блокировки отключите «Динамический экран блокировки».",
+                                    "2. Honor (MagicOS, включая Honor 200 Pro): прошивка Honor на уровне системы разрешает сторонним живым обоям работать только на рабочих столах (экран блокировки зарезервирован за «Темы» / «Разблокировка Журнал»).\n" +
+                                    "3. Samsung (One UI) / Xiaomi / Pixel: если в прямом окне нет пункта блокировки, нажмите «Список живых обоев» или «Выбор обоев устройства» (через Google «Обои») и отключите «Динамический экран блокировки».",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MutedSeaInk,
                             )

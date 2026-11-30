@@ -21,6 +21,7 @@ import com.example.sensors.OrientationController
 import com.example.simulation.AtmosphereMath
 import com.example.simulation.SeaRenderer
 import com.example.simulation.SeaState
+import com.example.simulation.SunPathMode
 import com.example.simulation.SunsetMode
 import com.example.simulation.SunsetPalettes
 import com.example.simulation.WallpaperScrollMode
@@ -55,7 +56,9 @@ class SeaWallpaperService : WallpaperService() {
         private val panLock = Any()
         private var detectedScreenCount = 0
         private var hasNativeLauncherScroll = false
-        private var firstNativeOffsetSeen: Float? = null
+        private var lastNativeOffset: Float? = null
+        private var nativeMoveCount = 0
+        private var lastNativeMoveMs = 0L
         private var nativeOffset = 0.0f
         private var virtualPage = 0
         private var animatedOffset = 0.0
@@ -188,6 +191,8 @@ class SeaWallpaperService : WallpaperService() {
             if (prev == null ||
                 prev.realTime != saved.realTime ||
                 prev.fastDay != saved.fastDay ||
+                prev.sunPathMode != saved.sunPathMode ||
+                abs(prev.sunsetWaterPos - saved.sunsetWaterPos) > 0.002 ||
                 (!saved.realTime && !saved.fastDay && prev.manualTimeHours != saved.manualTimeHours)
             ) {
                 timeRevision++
@@ -255,6 +260,8 @@ class SeaWallpaperService : WallpaperService() {
                     fastDay = false,
                     nightShade = saved.nightShade,
                     sunsetSymphony = false,
+                    sunPathMode = saved.sunPathMode,
+                    sunsetWaterPos = saved.sunsetWaterPos,
                 )
             } else {
                 currentState.copy(
@@ -305,6 +312,8 @@ class SeaWallpaperService : WallpaperService() {
                     precipitationMm = saved.precipitationMm,
                     nightShade = saved.nightShade,
                     sunsetSymphony = saved.sunsetSymphony,
+                    sunPathMode = saved.sunPathMode,
+                    sunsetWaterPos = saved.sunsetWaterPos,
                 )
             }
 
@@ -315,6 +324,9 @@ class SeaWallpaperService : WallpaperService() {
                     prev.homeScreenIndex != saved.homeScreenIndex ||
                     prev.screenCount != saved.screenCount
                 ) {
+                    hasNativeLauncherScroll = false
+                    lastNativeOffset = null
+                    nativeMoveCount = 0
                     virtualPage = (saved.homeScreenIndex - 1).coerceIn(0, pages - 1)
                     val homeFrac = virtualPage.toDouble() / (pages - 1).toDouble()
                     targetVirtualOffset = homeFrac
@@ -495,11 +507,27 @@ class SeaWallpaperService : WallpaperService() {
                 nativeOffset = clamped
 
                 if (!isPreview && !lockOnlyEngine) {
-                    val first = firstNativeOffsetSeen
-                    if (first == null) {
-                        firstNativeOffsetSeen = clamped
-                    } else if (abs(clamped - first) > 0.12f) {
-                        hasNativeLauncherScroll = true
+                    val hasStepSupport = xOffsetStep.isFinite() && xOffsetStep > 0.001f
+                    if (!hasStepSupport) {
+                        // Launcher explicitly does not scroll wallpaper pages: stay on virtual paging
+                        // centered on the user's chosen homeScreenIndex rather than snapping to xOffset=0.
+                        hasNativeLauncherScroll = false
+                        lastNativeOffset = null
+                        nativeMoveCount = 0
+                    } else {
+                        val prevNative = lastNativeOffset
+                        lastNativeOffset = clamped
+                        if (prevNative != null) {
+                            val delta = abs(clamped - prevNative)
+                            if (delta > 0.003f) {
+                                val nowMs = SystemClock.uptimeMillis()
+                                lastNativeMoveMs = nowMs
+                                if (delta < 0.45f || nativeMoveCount >= 1) {
+                                    hasNativeLauncherScroll = true
+                                }
+                                nativeMoveCount++
+                            }
+                        }
                     }
 
                     val pages = if (xOffsetStep.isFinite()) {
@@ -527,7 +555,12 @@ class SeaWallpaperService : WallpaperService() {
         override fun onTouchEvent(event: MotionEvent) {
             super.onTouchEvent(event)
             synchronized(panLock) {
-                if (currentState.scrollMode != WallpaperScrollMode.PANORAMA || hasNativeLauncherScroll) {
+                if (lockOnlyEngine || currentState.scrollMode != WallpaperScrollMode.PANORAMA) {
+                    return
+                }
+                val nativeRecentlyActive = hasNativeLauncherScroll &&
+                    (SystemClock.uptimeMillis() - lastNativeMoveMs) < 1500L
+                if (nativeRecentlyActive) {
                     return
                 }
                 when (event.actionMasked) {
@@ -544,9 +577,10 @@ class SeaWallpaperService : WallpaperService() {
                         val dy = event.y - downY
                         if (abs(dx) > abs(bestDx)) bestDx = dx
                         if (abs(dy) > abs(bestDy)) bestDy = dy
-                        val moveThreshold = maxOf(touchSlop * 1.15f, 26f)
+                        val moveThreshold = maxOf(touchSlop * 0.85f, 18f)
                         if (abs(dx) >= moveThreshold && abs(dx) > abs(dy) * 1.15f) {
                             swipeConsumed = true
+                            hasNativeLauncherScroll = false
                             stepVirtualPage(dx)
                         }
                     }
@@ -556,9 +590,16 @@ class SeaWallpaperService : WallpaperService() {
                         val dy = event.y - downY
                         val effDx = if (abs(dx) >= abs(bestDx)) dx else bestDx
                         val effDy = if (abs(dy) >= abs(bestDy)) dy else bestDy
-                        val endThreshold = maxOf(touchSlop * 0.75f, 18f)
-                        if (abs(effDx) >= endThreshold && abs(effDx) > abs(effDy) * 1.15f) {
+                        // Launchers like MagicOS / One UI often intercept horizontal drags and send
+                        // ACTION_CANCEL after ~8-14px; catch that gesture for fallback page panning.
+                        val endThreshold = if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                            maxOf(touchSlop * 0.35f, 8f)
+                        } else {
+                            maxOf(touchSlop * 0.65f, 14f)
+                        }
+                        if (abs(effDx) >= endThreshold && abs(effDx) > abs(effDy) * 1.1f) {
                             swipeConsumed = true
+                            hasNativeLauncherScroll = false
                             stepVirtualPage(effDx)
                         }
                     }

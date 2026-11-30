@@ -7,6 +7,7 @@ export type ShipId = 'vingilot_large' | 'vingilot_mini';
 export type ShipRotationMode = 'single' | 'random_all';
 export type ShipQuality = 'auto' | 'low' | 'good' | 'best';
 export type WallpaperScrollMode = 'fixed' | 'panorama';
+export type SunPathMode = 'natural' | 'anchored';
 
 export type PresetId =
   | 'auto_full'
@@ -121,6 +122,8 @@ export interface SeaState {
   sunsetMode: SunsetMode;
   activeSunsetId: SunsetVariantId;
   sunsetSymphony: boolean;
+  sunPathMode: SunPathMode;
+  sunsetWaterPos: number;
   showWeatherHud: boolean;
   temperatureC: number | null;
   weatherCode: number;

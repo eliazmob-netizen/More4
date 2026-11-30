@@ -107,6 +107,11 @@ enum class WallpaperScrollMode {
     PANORAMA,
 }
 
+enum class SunPathMode {
+    NATURAL,
+    ANCHORED,
+}
+
 enum class PresetId(val id: String) {
     AUTO_FULL("auto_full"),
     AUTO_CLEAR_TIME("auto_clear_time"),
@@ -202,6 +207,8 @@ data class SeaState(
     val qualityMode: QualityMode = QualityMode.AUTO,
     val nightShade: Double = 0.0,
     val sunsetSymphony: Boolean = false,
+    val sunPathMode: SunPathMode = SunPathMode.ANCHORED,
+    val sunsetWaterPos: Double = 0.66,
 )
 
 data class FrameParams(

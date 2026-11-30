@@ -1,5 +1,5 @@
 import { resolveSunsetPalette } from './sunsets';
-import type { FrameParams, LightModel, SeaState } from './types';
+import type { FrameParams, LightModel, SeaState, SunPathMode } from './types';
 
 export const D = Math.PI / 180;
 export const RE = 6371e3;
@@ -84,11 +84,33 @@ export function sunTimes(lat: number, doy: number): { up: number; dn: number } {
   return { up: up ?? 6.0, dn: dn ?? 20.0 };
 }
 
+export function solarAdjusted(
+  h: number,
+  lat: number,
+  doy: number,
+  sunPathMode: SunPathMode = 'natural',
+  sunsetWaterPos = 0.66,
+  camDeg = 260.5,
+): { el: number; az: number } {
+  const raw = solar(h, lat, doy);
+  if (sunPathMode !== 'anchored') return raw;
+  const st = sunTimes(lat, doy);
+  const natSunsetAz = solar(st.dn, lat, doy).az;
+  const targetSunsetCompass = camDeg + (clamp(sunsetWaterPos, 0, 1) - 0.5) * 22.0;
+  const targetSunsetAz = (targetSunsetCompass - 180.0) * D;
+  const deltaAz = wrapDeg((targetSunsetAz - natSunsetAz) / D) * D;
+  return { el: raw.el, az: raw.az + deltaAz };
+}
+
 export function findSunsetLighthouseHour(
   lat: number,
   doy: number,
   targetCamDeg = 263.0,
+  sunPathMode: SunPathMode = 'natural',
 ): number {
+  if (sunPathMode === 'anchored') {
+    return findSunsetAboveWaterHour(lat, doy, 2.1);
+  }
   const targetAz = (targetCamDeg - 180.0) * D;
   let bestH = 18.0;
   let bestScore = Number.MAX_VALUE;
@@ -437,7 +459,7 @@ export function frameParams(
   nowMs = Date.now(),
 ): FrameParams {
   const camAz = (camEff - 180) * D;
-  const sp = solar(simHours, s.lat, s.doy);
+  const sp = solarAdjusted(simHours, s.lat, s.doy, s.sunPathMode, s.sunsetWaterPos, s.cam);
   const sun = camVec(sp.el, sp.az, camAz);
   const elDeg = sp.el / D;
   const ex = 0.9 * Math.pow(10, clamp(-elDeg, 0, 10) * 0.2);

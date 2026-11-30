@@ -95,6 +95,8 @@ function buildPresetSnapshot(state: SeaState): Partial<SeaState> {
     colorProfile: state.colorProfile,
     sunsetMode: state.sunsetMode,
     activeSunsetId: state.activeSunsetId,
+    sunPathMode: state.sunPathMode,
+    sunsetWaterPos: state.sunsetWaterPos,
     showWeatherHud: state.showWeatherHud,
     selectedShipId: state.selectedShipId,
     shipRotationMode: state.shipRotationMode,
@@ -187,6 +189,8 @@ function createInitialBundle(): {
     colorProfile: 'vivid',
     sunsetMode: 'random',
     activeSunsetId: initialRandomId,
+    sunPathMode: 'anchored',
+    sunsetWaterPos: 0.66,
     showWeatherHud: true,
     temperatureC: null,
     weatherCode: -1,
@@ -469,7 +473,7 @@ export default function App() {
       const nextId =
         prev.sunsetMode === 'random' ? pickRandomSunset(prev.activeSunsetId) : prev.activeSunsetId;
       const targetCam = 263;
-      const targetHour = findSunsetLighthouseHour(prev.lat, prev.doy, targetCam);
+      const targetHour = findSunsetLighthouseHour(prev.lat, prev.doy, targetCam, prev.sunPathMode);
       return {
         ...prev,
         autoMode: false,

@@ -23,6 +23,7 @@ import com.example.simulation.ShipCatalog
 import com.example.simulation.ShipId
 import com.example.simulation.ShipQuality
 import com.example.simulation.ShipRotationMode
+import com.example.simulation.SunPathMode
 import com.example.simulation.SunsetMode
 import com.example.simulation.SunsetPalettes
 import com.example.simulation.TimePreset
@@ -209,6 +210,8 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                         weatherCode = saved.weatherCode,
                         precipitationMm = saved.precipitationMm,
                         nightShade = saved.nightShade,
+                        sunPathMode = saved.sunPathMode,
+                        sunsetWaterPos = saved.sunsetWaterPos,
                     ),
                 )
             }
@@ -496,8 +499,8 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
             targetHour = h
             targetCam = c
         } else {
-            targetCam = 263.0
-            targetHour = AtmosphereMath.findSunsetLighthouseHour(s.lat, doy, targetCam)
+            targetCam = 260.5
+            targetHour = AtmosphereMath.findSunsetLighthouseHour(s.lat, doy, targetCam, s.sunPathMode)
         }
         timeRevision++
         renderer.yawD = 0.0
@@ -1267,9 +1270,15 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
     fun onSelectScrollMode(mode: WallpaperScrollMode) {
         val nextPreview = if (mode == WallpaperScrollMode.FIXED) null else _uiState.value.previewScreenIndex
         _uiState.update {
+            val s = it.seaState
             it.copy(
-                seaState = it.seaState.copy(scrollMode = mode),
+                seaState = s.copy(scrollMode = mode),
                 previewScreenIndex = nextPreview,
+                statusMessage = if (mode == WallpaperScrollMode.PANORAMA) {
+                    "Панорама: главный экран №${s.homeScreenIndex} из ${s.screenCount} (${s.cam.toInt()}°)"
+                } else {
+                    "Режим: неподвижные (1 экран)"
+                },
             )
         }
         updatePreviewOffset(nextPreview)
@@ -1389,6 +1398,39 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
         val clamped = value.coerceIn(-0.6, 0.8)
         _uiState.update {
             it.copy(seaState = it.seaState.copy(nightShade = clamped))
+        }
+        pushStateToRenderer()
+        persistCurrentState(immediate = false)
+    }
+
+    fun onSelectSunPathMode(mode: SunPathMode) {
+        timeRevision++
+        _uiState.update {
+            it.copy(
+                seaState = it.seaState.copy(sunPathMode = mode),
+                statusMessage = if (mode == SunPathMode.ANCHORED) {
+                    val pct = (it.seaState.sunsetWaterPos * 100.0).toInt()
+                    "Закат закреплён на горизонте ($pct%)"
+                } else {
+                    "Траектория солнца: естественная по сезону"
+                },
+            )
+        }
+        pushStateToRenderer()
+        persistCurrentState(immediate = true)
+    }
+
+    fun onSunsetWaterPosChanged(pos: Double) {
+        val clamped = pos.coerceIn(0.0, 1.0)
+        timeRevision++
+        _uiState.update {
+            it.copy(
+                seaState = it.seaState.copy(
+                    sunPathMode = SunPathMode.ANCHORED,
+                    sunsetWaterPos = clamped,
+                ),
+                statusMessage = "Точка заката на воде: ${(clamped * 100.0).toInt()}%",
+            )
         }
         pushStateToRenderer()
         persistCurrentState(immediate = false)
@@ -1636,13 +1678,20 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onSaveCustomSlot(id: PresetId) {
         val snapshot = PreferencesRepository.encodeStateSnapshot(_uiState.value.seaState)
+        var savedName = ""
         val updatedSlots = _uiState.value.customSlots.map { slot ->
-            if (slot.id == id) slot.copy(saved = true, snapshotJson = snapshot) else slot
+            if (slot.id == id) {
+                savedName = slot.name
+                slot.copy(saved = true, snapshotJson = snapshot)
+            } else {
+                slot
+            }
         }
         _uiState.update {
             it.copy(
                 activePresetId = id,
                 customSlots = updatedSlots,
+                statusMessage = if (savedName.isNotEmpty()) "Сохранено в слот «$savedName»" else "Пресет сохранён",
             )
         }
         viewModelScope.launch { prefsRepo.savePresetMeta(id, updatedSlots) }

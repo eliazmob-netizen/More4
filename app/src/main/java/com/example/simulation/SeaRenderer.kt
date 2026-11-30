@@ -526,6 +526,9 @@ class SeaRenderer(
             nowMs = System.currentTimeMillis(),
             scenicMoon = s.scenicMoon,
             autoMode = s.autoMode,
+            sunPathMode = s.sunPathMode,
+            sunsetWaterPos = s.sunsetWaterPos,
+            camBase = s.cam,
         )
 
         val shipRes = shipGlRenderer.render(
