@@ -259,7 +259,14 @@ class SeaRenderer(
             GLES20.glUniform1i(u2.getValue("uShip"), 3)
             GLES20.glUniform1i(u2.getValue("uHud"), 4)
 
-            shipGlRenderer.initGl()
+            GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+            GLES20.glDisable(GLES20.GL_CULL_FACE)
+            GLES20.glDisable(GLES20.GL_BLEND)
+            GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+            GLES20.glColorMask(true, true, true, true)
+
+            weatherHudRenderer.invalidateCache()
+            shipGlRenderer.initGl(forceReset = true)
 
             ready = true
             ovClearedEmpty = false
@@ -275,6 +282,9 @@ class SeaRenderer(
             smoothedDs = 1.0 / cap
             nextAutoShipMs = lastFrameStartMs + 6000L
             simHours = AtmosphereMath.hoursNow(this.config.state.utcOffsetSeconds)
+            if (cvWidth > 2 && cvHeight > 2) {
+                resizeSceneBuffers()
+            }
             updateSceneParams(lastFrameStartMs, fullBake = true)
             onError(null)
         } catch (e: Throwable) {
@@ -292,7 +302,7 @@ class SeaRenderer(
     private fun resizeSceneBuffers() {
         sw = max(2, (cvWidth * qs).roundToInt())
         sh = max(2, (cvHeight * qs).roundToInt())
-        if (!ready) return
+        if (!ready || fbo == 0 || fbTex == 0) return
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fbTex)
         GLES20.glTexImage2D(
@@ -304,8 +314,19 @@ class SeaRenderer(
             GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0,
             GLES20.GL_TEXTURE_2D, fbTex, 0,
         )
+        val status = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER)
+        if (status != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+            onError("FBO incomplete: $status")
+        }
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
     }
+
+    private fun Double.safeF(fallback: Float = 0f): Float {
+        val f = toFloat()
+        return if (f.isFinite()) f else fallback
+    }
+
+    private fun Float.safeF(fallback: Float = 0f): Float = if (isFinite()) this else fallback
 
     private fun pickNextShipId(s: SeaState): ShipId {
         if (s.shipRotationMode == ShipRotationMode.SINGLE) return s.selectedShipId
@@ -317,7 +338,10 @@ class SeaRenderer(
     }
 
     override fun onDrawFrame(gl: GL10?) {
-        if (!ready) return
+        if (!ready || p1 == 0 || p2 == 0 || fbo == 0 || fbTex == 0) return
+        if ((sw <= 2 || sh <= 2) && cvWidth > 2 && cvHeight > 2) {
+            resizeSceneBuffers()
+        }
 
         val cfg = config
         if (cfg.timeRevision != lastTimeRevision) {
@@ -529,6 +553,8 @@ class SeaRenderer(
             sunPathMode = s.sunPathMode,
             sunsetWaterPos = s.sunsetWaterPos,
             camBase = s.cam,
+            moonPathMode = s.moonPathMode,
+            moonWaterPos = s.moonWaterPos,
         )
 
         val shipRes = shipGlRenderer.render(
@@ -552,6 +578,14 @@ class SeaRenderer(
             params = p,
         )
 
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+        GLES20.glDepthMask(false)
+        GLES20.glDisable(GLES20.GL_CULL_FACE)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+        GLES20.glColorMask(true, true, true, true)
+        GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, 0)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo)
         GLES20.glEnableVertexAttribArray(0)
         GLES20.glVertexAttribPointer(0, 2, GLES20.GL_FLOAT, false, 0, 0)
@@ -563,66 +597,73 @@ class SeaRenderer(
 
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTex)
+        GLES20.glUniform1i(u1.getValue("uSky"), 0)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, nrmTex)
+        GLES20.glUniform1i(u1.getValue("uNrm"), 3)
 
         val spPal = p.sunsetPalette
         val sceneNormBase = AtmosphereMath.computeNormScale(sw, sh)
         val viewBoundX = 0.5 * sw.toDouble() / max(2.0, sceneNormBase) / 1.15 + 0.16
         GLES20.glUniform2f(u1.getValue("uRes"), sw.toFloat(), sh.toFloat())
-        GLES20.glUniform2f(u1.getValue("uTilt"), effectiveTiltX.toFloat(), effectiveTiltY.toFloat())
-        GLES20.glUniform1f(u1.getValue("uTime"), timeSec)
-        GLES20.glUniform1f(u1.getValue("uCloud"), s.cloud.toFloat())
-        GLES20.glUniform1f(u1.getValue("uWind"), s.wind.toFloat())
-        GLES20.glUniform1f(u1.getValue("uRain"), s.rain.toFloat())
-        GLES20.glUniform1f(u1.getValue("uFog"), s.fog.toFloat())
-        GLES20.glUniform1f(u1.getValue("uFlash"), flash.toFloat())
-        GLES20.glUniform1f(u1.getValue("uMoonPh"), p.moonPh.toFloat())
-        GLES20.glUniform1f(u1.getValue("uMoonL"), p.moonL.toFloat())
-        GLES20.glUniform1f(u1.getValue("uStar"), p.star.toFloat())
-        GLES20.glUniform1f(u1.getValue("uWDir"), liveView.wdir.toFloat())
-        GLES20.glUniform1f(u1.getValue("uStarRot"), p.starRot.toFloat())
-        GLES20.glUniform1f(u1.getValue("uBow"), p.bow.toFloat())
-        GLES20.glUniform1f(u1.getValue("uBolt"), bolt.toFloat())
-        GLES20.glUniform1f(u1.getValue("uNight"), p.night2.toFloat())
+        GLES20.glUniform2f(u1.getValue("uTilt"), effectiveTiltX.safeF(), effectiveTiltY.safeF())
+        GLES20.glUniform1f(u1.getValue("uTime"), timeSec.safeF())
+        GLES20.glUniform1f(u1.getValue("uCloud"), s.cloud.safeF())
+        GLES20.glUniform1f(u1.getValue("uWind"), s.wind.safeF())
+        GLES20.glUniform1f(u1.getValue("uRain"), s.rain.safeF())
+        GLES20.glUniform1f(u1.getValue("uFog"), s.fog.safeF())
+        GLES20.glUniform1f(u1.getValue("uFlash"), flash.safeF())
+        GLES20.glUniform1f(u1.getValue("uMoonPh"), p.moonPh.safeF(0.5f))
+        GLES20.glUniform1f(u1.getValue("uMoonL"), p.moonL.safeF())
+        GLES20.glUniform1f(u1.getValue("uStar"), p.star.safeF())
+        GLES20.glUniform1f(u1.getValue("uWDir"), liveView.wdir.safeF())
+        GLES20.glUniform1f(u1.getValue("uStarRot"), p.starRot.safeF())
+        GLES20.glUniform1f(u1.getValue("uBow"), p.bow.safeF())
+        GLES20.glUniform1f(u1.getValue("uBolt"), bolt.safeF(0.5f))
+        GLES20.glUniform1f(u1.getValue("uNight"), p.night2.safeF())
         GLES20.glUniform1f(u1.getValue("uVivid"), if (s.colorProfile == ColorProfile.VIVID) 1f else 0f)
-        GLES20.glUniform1f(u1.getValue("uSunsetStr"), p.sunsetStrength.toFloat())
-        GLES20.glUniform1f(u1.getValue("uNightShade"), p.nightShade.toFloat())
-        GLES20.glUniform1f(u1.getValue("uNormBase"), sceneNormBase.toFloat())
-        GLES20.glUniform1f(u1.getValue("uLutHalfAz"), activeHalfAz.toFloat())
+        GLES20.glUniform1f(u1.getValue("uSunsetStr"), p.sunsetStrength.safeF())
+        GLES20.glUniform1f(u1.getValue("uNightShade"), p.nightShade.safeF())
+        GLES20.glUniform1f(u1.getValue("uNormBase"), sceneNormBase.safeF(100f))
+        GLES20.glUniform1f(u1.getValue("uLutHalfAz"), activeHalfAz.safeF(1.6f))
         GLES20.glUniform1f(u1.getValue("uSingleScreen"), if (singleScreenActive) 1f else 0f)
-        GLES20.glUniform1f(u1.getValue("uViewBoundX"), viewBoundX.toFloat())
+        GLES20.glUniform1f(u1.getValue("uViewBoundX"), viewBoundX.safeF(0.6f))
         GLES20.glUniform3fv(u1.getValue("uObj"), 1, p.obj, 0)
-        GLES20.glUniform3f(u1.getValue("uLook"), pit.toFloat(), (roll * AtmosphereMath.D).toFloat(), 0f)
+        GLES20.glUniform3f(u1.getValue("uLook"), pit.safeF(), (roll * AtmosphereMath.D).safeF(), 0f)
         GLES20.glUniform4f(
             u1.getValue("uLH"),
-            liveView.lh.toFloat(),
+            liveView.lh.safeF(),
             p.lhMode.ordinal.toFloat(),
-            liveView.lhFixedB.toFloat(),
+            liveView.lhFixedB.safeF(),
             s.lhStyle.ordinal.toFloat(),
         )
         GLES20.glUniform3f(
             u1.getValue("uCloudLayers"),
-            p.cloudLow.toFloat(),
-            p.cloudMid.toFloat(),
-            p.cloudHigh.toFloat(),
+            p.cloudLow.safeF(),
+            p.cloudMid.safeF(),
+            p.cloudHigh.safeF(),
         )
-        GLES20.glUniform3f(u1.getValue("uSun"), liveView.sun[0].toFloat(), liveView.sun[1].toFloat(), liveView.sun[2].toFloat())
-        GLES20.glUniform3f(u1.getValue("uSunL"), p.sunL[0].toFloat(), p.sunL[1].toFloat(), p.sunL[2].toFloat())
-        GLES20.glUniform3f(u1.getValue("uSunD"), p.sunD[0].toFloat(), p.sunD[1].toFloat(), p.sunD[2].toFloat())
-        GLES20.glUniform3f(u1.getValue("uMoon"), liveView.moon[0].toFloat(), liveView.moon[1].toFloat(), liveView.moon[2].toFloat())
-        GLES20.glUniform3f(u1.getValue("uAmb"), p.amb[0].toFloat(), p.amb[1].toFloat(), p.amb[2].toFloat())
-        GLES20.glUniform3f(u1.getValue("uPole"), liveView.pole[0].toFloat(), liveView.pole[1].toFloat(), liveView.pole[2].toFloat())
-        GLES20.glUniform3f(u1.getValue("uSunsetGlow"), spPal.horizonGlow[0].toFloat(), spPal.horizonGlow[1].toFloat(), spPal.horizonGlow[2].toFloat())
-        GLES20.glUniform3f(u1.getValue("uSunsetZenith"), spPal.zenithTint[0].toFloat(), spPal.zenithTint[1].toFloat(), spPal.zenithTint[2].toFloat())
-        GLES20.glUniform3f(u1.getValue("uSunsetCloudWarm"), spPal.cloudWarm[0].toFloat(), spPal.cloudWarm[1].toFloat(), spPal.cloudWarm[2].toFloat())
-        GLES20.glUniform3f(u1.getValue("uSunsetCloudCool"), spPal.cloudCool[0].toFloat(), spPal.cloudCool[1].toFloat(), spPal.cloudCool[2].toFloat())
-        GLES20.glUniform3f(u1.getValue("uSunsetWaterGlint"), spPal.waterGlint[0].toFloat(), spPal.waterGlint[1].toFloat(), spPal.waterGlint[2].toFloat())
+        GLES20.glUniform3f(u1.getValue("uSun"), liveView.sun[0].safeF(), liveView.sun[1].safeF(1f), liveView.sun[2].safeF())
+        GLES20.glUniform3f(u1.getValue("uSunL"), p.sunL[0].safeF(), p.sunL[1].safeF(), p.sunL[2].safeF())
+        GLES20.glUniform3f(u1.getValue("uSunD"), p.sunD[0].safeF(), p.sunD[1].safeF(), p.sunD[2].safeF())
+        GLES20.glUniform3f(u1.getValue("uMoon"), liveView.moon[0].safeF(), liveView.moon[1].safeF(), liveView.moon[2].safeF(1f))
+        GLES20.glUniform3f(u1.getValue("uAmb"), p.amb[0].safeF(0.1f), p.amb[1].safeF(0.1f), p.amb[2].safeF(0.1f))
+        GLES20.glUniform3f(u1.getValue("uPole"), liveView.pole[0].safeF(), liveView.pole[1].safeF(1f), liveView.pole[2].safeF())
+        GLES20.glUniform3f(u1.getValue("uSunsetGlow"), spPal.horizonGlow[0].safeF(), spPal.horizonGlow[1].safeF(), spPal.horizonGlow[2].safeF())
+        GLES20.glUniform3f(u1.getValue("uSunsetZenith"), spPal.zenithTint[0].safeF(), spPal.zenithTint[1].safeF(), spPal.zenithTint[2].safeF())
+        GLES20.glUniform3f(u1.getValue("uSunsetCloudWarm"), spPal.cloudWarm[0].safeF(), spPal.cloudWarm[1].safeF(), spPal.cloudWarm[2].safeF())
+        GLES20.glUniform3f(u1.getValue("uSunsetCloudCool"), spPal.cloudCool[0].safeF(), spPal.cloudCool[1].safeF(), spPal.cloudCool[2].safeF())
+        GLES20.glUniform3f(u1.getValue("uSunsetWaterGlint"), spPal.waterGlint[0].safeF(), spPal.waterGlint[1].safeF(), spPal.waterGlint[2].safeF())
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3)
 
         // Pass 2: Bicubic upscale, sharpen, 3D ship + water reflection, crisp overlay, glass droplets, weather HUD, dither
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         GLES20.glViewport(0, 0, cvWidth, cvHeight)
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+        GLES20.glDisable(GLES20.GL_CULL_FACE)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+        GLES20.glColorMask(true, true, true, true)
         GLES20.glUseProgram(p2)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fbTex)

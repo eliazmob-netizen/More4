@@ -1,5 +1,5 @@
 import { resolveSunsetPalette } from './sunsets';
-import type { FrameParams, LightModel, SeaState, SunPathMode } from './types';
+import type { FrameParams, LightModel, MoonPathMode, SeaState, SunPathMode } from './types';
 
 export const D = Math.PI / 180;
 export const RE = 6371e3;
@@ -100,6 +100,64 @@ export function solarAdjusted(
   const targetSunsetAz = (targetSunsetCompass - 180.0) * D;
   const deltaAz = wrapDeg((targetSunsetAz - natSunsetAz) / D) * D;
   return { el: raw.el, az: raw.az + deltaAz };
+}
+
+function findAstronomicalMoonAnchorAz(lat: number, ph: number): number {
+  const la = lat * D;
+  const dm = 5.0 * D;
+  let prevEl = -1.0;
+  let moonsetAz: number | null = null;
+  let bestHighEl = -Infinity;
+  let bestHighAz = 0.0;
+  for (let h = 0.0; h <= 24.0001; h += 0.1) {
+    const ha = (h - 12.0) * 15.0 * D - ph * 2.0 * Math.PI;
+    const sE = Math.sin(la) * Math.sin(dm) + Math.cos(la) * Math.cos(dm) * Math.cos(ha);
+    const el = Math.asin(clamp(sE, -1.0, 1.0));
+    const az = Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(la) - Math.tan(dm) * Math.cos(la));
+    if (h > 0.0 && prevEl >= 0.0 && el < 0.0) {
+      moonsetAz = az;
+    }
+    if (el > bestHighEl) {
+      bestHighEl = el;
+      bestHighAz = az;
+    }
+    prevEl = el;
+  }
+  return moonsetAz ?? bestHighAz;
+}
+
+export function moonAdjusted(
+  h: number,
+  lat: number,
+  nowMs: number,
+  scenicMoon: boolean,
+  autoMode: boolean,
+  moonPathMode: MoonPathMode = 'natural',
+  moonWaterPos = 0.66,
+  camDeg = 260.5,
+): { el: number; az: number; phase: number } {
+  const targetMoonCompass = camDeg + (clamp(moonWaterPos, 0.0, 1.0) - 0.5) * 22.0;
+  if (scenicMoon && !autoMode) {
+    const baseWorldAzDeg = moonPathMode === 'anchored' ? targetMoonCompass : 273.5;
+    const moonWorldAzDeg = baseWorldAzDeg + Math.sin((h - 23.0) * 0.25) * 1.6;
+    const moonAz = (moonWorldAzDeg - 180.0) * D;
+    const moonEl = (11.2 + 1.8 * Math.cos((h - 22.0) * 0.35)) * D;
+    return { el: moonEl, az: moonAz, phase: 0.62 };
+  }
+  const ph = moonPhase(nowMs);
+  const la = lat * D;
+  const ha = (h - 12.0) * 15.0 * D - ph * 2.0 * Math.PI;
+  const dm = 5.0 * D;
+  const sE = Math.sin(la) * Math.sin(dm) + Math.cos(la) * Math.cos(dm) * Math.cos(ha);
+  const mEl = Math.asin(clamp(sE, -1.0, 1.0));
+  const rawAz = Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(la) - Math.tan(dm) * Math.cos(la));
+  if (moonPathMode !== 'anchored') {
+    return { el: mEl, az: rawAz, phase: ph };
+  }
+  const natAnchorAz = findAstronomicalMoonAnchorAz(lat, ph);
+  const targetMoonAz = (targetMoonCompass - 180.0) * D;
+  const deltaAz = wrapDeg((targetMoonAz - natAnchorAz) / D) * D;
+  return { el: mEl, az: rawAz + deltaAz, phase: ph };
 }
 
 export function findSunsetLighthouseHour(
@@ -467,27 +525,18 @@ export function frameParams(
   const over = clamp(s.cloud * 0.8 + s.rain * 0.2 + s.fog * 0.2, 0, 1);
   const la = s.lat * D;
 
-  let moon: [number, number, number];
-  let ph: number;
-
-  if (s.scenicMoon && !s.autoMode) {
-    // Scenic August Moon (Vingilot night & twilight framing): positioned gracefully to the right of the lighthouse
-    // (~273° world az, ~11.5° elev) so it stays separated from the setting sun (~255°) and fits inside narrow mobile viewports too.
-    const moonWorldAzDeg = 273.5 + Math.sin((simHours - 23.0) * 0.25) * 2.0;
-    const moonAz = (moonWorldAzDeg - 180.0) * D;
-    const moonEl = (11.2 + 1.8 * Math.cos((simHours - 22.0) * 0.35)) * D;
-    moon = camVec(moonEl, moonAz, camAz);
-    // Waxing gibbous (~0.62) for gorgeous 3D crater relief + strong moonlight path
-    ph = 0.62;
-  } else {
-    ph = moonPhase(nowMs);
-    const ha = (simHours - 12) * 15 * D - ph * 2 * Math.PI;
-    const dm = 5 * D;
-    const sE = Math.sin(la) * Math.sin(dm) + Math.cos(la) * Math.cos(dm) * Math.cos(ha);
-    const mEl = Math.asin(clamp(sE, -1, 1));
-    const mAz = Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(la) - Math.tan(dm) * Math.cos(la));
-    moon = camVec(mEl, mAz, camAz);
-  }
+  const mp = moonAdjusted(
+    simHours,
+    s.lat,
+    nowMs,
+    s.scenicMoon,
+    s.autoMode,
+    s.moonPathMode,
+    s.moonWaterPos,
+    s.cam,
+  );
+  const moon = camVec(mp.el, mp.az, camAz);
+  const ph = mp.phase;
 
   // August Milky Way tilt: in scenic night mode use late-August latitude/starRot feel if desired
   const pole = camVec(la, Math.PI, camAz);

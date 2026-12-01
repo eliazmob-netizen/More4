@@ -39,6 +39,10 @@ class WeatherHudRenderer {
         setShadowLayer(3.5f, 0f, 1f, Color.argb(165, 0, 8, 18))
     }
 
+    fun invalidateCache() {
+        lastKey = null
+    }
+
     data class HudRenderResult(
         val bitmap: Bitmap,
         val changed: Boolean,

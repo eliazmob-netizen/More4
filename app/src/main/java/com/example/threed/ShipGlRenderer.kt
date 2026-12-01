@@ -71,8 +71,26 @@ class ShipGlRenderer(private val context: Context?) {
     private val tmpMat = FloatArray(16)
     private val silWorldPos = FloatArray(4)
 
-    fun initGl() {
-        if (initialized) return
+    fun resetGlState() {
+        initialized = false
+        program = 0
+        shipFbo = 0
+        shipTex = 0
+        depthRb = 0
+        fboWidth = 0
+        fboHeight = 0
+        loadedTexQuality = null
+        uLoc.clear()
+        models.clear()
+        materialTextures.clear()
+    }
+
+    fun initGl(forceReset: Boolean = false) {
+        if (forceReset) {
+            resetGlState()
+        } else if (initialized) {
+            return
+        }
         val vs = compileShader(GLES20.GL_VERTEX_SHADER, ShipShaders.VERTEX_SHADER)
         val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, ShipShaders.FRAGMENT_SHADER)
         program = GLES20.glCreateProgram()
@@ -188,6 +206,12 @@ class ShipGlRenderer(private val context: Context?) {
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, shipFbo)
         GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, shipTex, 0)
         GLES20.glFramebufferRenderbuffer(GLES20.GL_FRAMEBUFFER, GLES20.GL_DEPTH_ATTACHMENT, GLES20.GL_RENDERBUFFER, depthRb)
+        val status = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER)
+        if (status != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+            fboWidth = 0
+            fboHeight = 0
+        }
+        GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, 0)
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
     }
 

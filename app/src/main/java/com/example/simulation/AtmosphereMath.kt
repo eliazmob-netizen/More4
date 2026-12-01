@@ -116,6 +116,72 @@ object AtmosphereMath {
         return SolarPos(el = raw.el, az = raw.az + deltaAz)
     }
 
+    data class MoonPos(
+        val el: Double,
+        val az: Double,
+        val phase: Double,
+    )
+
+    private fun findAstronomicalMoonAnchorAz(lat: Double, ph: Double): Double {
+        val la = lat * D
+        val dm = 5.0 * D
+        var prevEl = -1.0
+        var moonsetAz: Double? = null
+        var bestHighEl = Double.NEGATIVE_INFINITY
+        var bestHighAz = 0.0
+        var h = 0.0
+        while (h <= 24.0001) {
+            val ha = (h - 12.0) * 15.0 * D - ph * 2.0 * PI
+            val sE = sin(la) * sin(dm) + cos(la) * cos(dm) * cos(ha)
+            val el = asin(clamp(sE, -1.0, 1.0))
+            val az = atan2(sin(ha), cos(ha) * sin(la) - tan(dm) * cos(la))
+            if (h > 0.0 && prevEl >= 0.0 && el < 0.0) {
+                moonsetAz = az
+            }
+            if (el > bestHighEl) {
+                bestHighEl = el
+                bestHighAz = az
+            }
+            prevEl = el
+            h += 0.1
+        }
+        return moonsetAz ?: bestHighAz
+    }
+
+    fun moonAdjusted(
+        h: Double,
+        lat: Double,
+        nowMs: Long,
+        scenicMoon: Boolean,
+        autoMode: Boolean,
+        moonPathMode: MoonPathMode = MoonPathMode.NATURAL,
+        moonWaterPos: Double = 0.66,
+        camDeg: Double = 260.5,
+    ): MoonPos {
+        val targetMoonCompass = camDeg + (clamp(moonWaterPos, 0.0, 1.0) - 0.5) * 22.0
+        if (scenicMoon && !autoMode) {
+            val baseWorldAzDeg = if (moonPathMode == MoonPathMode.ANCHORED) targetMoonCompass else 273.5
+            val moonWorldAzDeg = baseWorldAzDeg + sin((h - 23.0) * 0.25) * 1.6
+            val moonAz = (moonWorldAzDeg - 180.0) * D
+            val moonEl = (11.2 + 1.8 * cos((h - 22.0) * 0.35)) * D
+            return MoonPos(el = moonEl, az = moonAz, phase = 0.62)
+        }
+        val ph = moonPhase(nowMs)
+        val la = lat * D
+        val ha = (h - 12.0) * 15.0 * D - ph * 2.0 * PI
+        val dm = 5.0 * D
+        val sE = sin(la) * sin(dm) + cos(la) * cos(dm) * cos(ha)
+        val mEl = asin(clamp(sE, -1.0, 1.0))
+        val rawAz = atan2(sin(ha), cos(ha) * sin(la) - tan(dm) * cos(la))
+        if (moonPathMode != MoonPathMode.ANCHORED) {
+            return MoonPos(el = mEl, az = rawAz, phase = ph)
+        }
+        val natAnchorAz = findAstronomicalMoonAnchorAz(lat, ph)
+        val targetMoonAz = (targetMoonCompass - 180.0) * D
+        val deltaAz = wrapDeg((targetMoonAz - natAnchorAz) / D) * D
+        return MoonPos(el = mEl, az = rawAz + deltaAz, phase = ph)
+    }
+
     fun findSunsetLighthouseHour(
         lat: Double,
         doy: Int,
@@ -465,23 +531,18 @@ object AtmosphereMath {
         val over = clamp(s.cloud * 0.8 + s.rain * 0.2 + s.fog * 0.2, 0.0, 1.0)
         val la = s.lat * D
 
-        val moon: DoubleArray
-        val ph: Double
-        if (s.scenicMoon && !s.autoMode) {
-            val moonWorldAzDeg = 273.5 + sin((s.t - 23.0) * 0.25) * 2.0
-            val moonAz = (moonWorldAzDeg - 180.0) * D
-            val moonEl = (11.2 + 1.8 * cos((s.t - 22.0) * 0.35)) * D
-            moon = camVec(moonEl, moonAz, camAz)
-            ph = 0.62
-        } else {
-            ph = moonPhase(nowMs)
-            val ha = (s.t - 12.0) * 15.0 * D - ph * 2.0 * PI
-            val dm = 5.0 * D
-            val sE = sin(la) * sin(dm) + cos(la) * cos(dm) * cos(ha)
-            val mEl = asin(clamp(sE, -1.0, 1.0))
-            val mAz = atan2(sin(ha), cos(ha) * sin(la) - tan(dm) * cos(la))
-            moon = camVec(mEl, mAz, camAz)
-        }
+        val moonPos = moonAdjusted(
+            h = s.t,
+            lat = s.lat,
+            nowMs = nowMs,
+            scenicMoon = s.scenicMoon,
+            autoMode = s.autoMode,
+            moonPathMode = s.moonPathMode,
+            moonWaterPos = s.moonWaterPos,
+            camDeg = s.cam,
+        )
+        val moon = camVec(moonPos.el, moonPos.az, camAz)
+        val ph = moonPos.phase
 
         val pole = camVec(la, PI, camAz)
         val starRot = if (s.scenicMoon && !s.autoMode) {
@@ -585,25 +646,24 @@ object AtmosphereMath {
         sunPathMode: SunPathMode = SunPathMode.NATURAL,
         sunsetWaterPos: Double = 0.66,
         camBase: Double = camEff,
+        moonPathMode: MoonPathMode = MoonPathMode.NATURAL,
+        moonWaterPos: Double = 0.66,
     ): CameraViewParams {
         val camAz = (camEff - 180.0) * D
         val sp = solarAdjusted(t, lat, doy, sunPathMode, sunsetWaterPos, camBase)
         val sun = camVec(sp.el, sp.az, camAz)
         val la = lat * D
-        val moon: DoubleArray = if (scenicMoon && !autoMode) {
-            val moonWorldAzDeg = 273.5 + sin((t - 23.0) * 0.25) * 2.0
-            val moonAz = (moonWorldAzDeg - 180.0) * D
-            val moonEl = (11.2 + 1.8 * cos((t - 22.0) * 0.35)) * D
-            camVec(moonEl, moonAz, camAz)
-        } else {
-            val ph = moonPhase(nowMs)
-            val ha = (t - 12.0) * 15.0 * D - ph * 2.0 * PI
-            val dm = 5.0 * D
-            val sE = sin(la) * sin(dm) + cos(la) * cos(dm) * cos(ha)
-            val mEl = asin(clamp(sE, -1.0, 1.0))
-            val mAz = atan2(sin(ha), cos(ha) * sin(la) - tan(dm) * cos(la))
-            camVec(mEl, mAz, camAz)
-        }
+        val moonPos = moonAdjusted(
+            h = t,
+            lat = lat,
+            nowMs = nowMs,
+            scenicMoon = scenicMoon,
+            autoMode = autoMode,
+            moonPathMode = moonPathMode,
+            moonWaterPos = moonWaterPos,
+            camDeg = camBase,
+        )
+        val moon = camVec(moonPos.el, moonPos.az, camAz)
         val pole = camVec(la, PI, camAz)
         val lh = (((268.0 - camEff + 540.0) % 360.0 + 360.0) % 360.0 - 180.0) * D
         val lhFixedB = (((138.0 - camEff - 90.0 + 540.0) % 360.0 + 360.0) % 360.0 - 180.0) * D

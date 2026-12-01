@@ -90,6 +90,7 @@ import com.example.simulation.AtmosphereMath
 import com.example.simulation.ColorProfile
 import com.example.simulation.LighthouseMode
 import com.example.simulation.LighthouseStyle
+import com.example.simulation.MoonPathMode
 import com.example.simulation.QualityMode
 import com.example.simulation.ShipCatalog
 import com.example.simulation.ShipId
@@ -170,6 +171,8 @@ fun ControlsPanel(
     onNightShadeChanged: (Double) -> Unit = {},
     onSelectSunPathMode: (SunPathMode) -> Unit = {},
     onSunsetWaterPosChanged: (Double) -> Unit = {},
+    onSelectMoonPathMode: (MoonPathMode) -> Unit = {},
+    onMoonWaterPosChanged: (Double) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val s = uiState.seaState
@@ -562,6 +565,116 @@ fun ControlsPanel(
                         selected = abs(s.sunsetWaterPos - 0.66) < 0.03,
                         onClick = { onSunsetWaterPosChanged(0.66) },
                         testTag = "sunset_anchor_lighthouse",
+                    )
+                }
+            }
+
+            // Moon trajectory & horizon anchor point
+            Text(
+                text = stringResource(R.string.moon_path_title),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = SeaFoamInk,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PresetChip(
+                    label = stringResource(R.string.moon_path_natural),
+                    selected = s.moonPathMode == MoonPathMode.NATURAL,
+                    onClick = { onSelectMoonPathMode(MoonPathMode.NATURAL) },
+                    testTag = "moon_path_natural",
+                )
+                PresetChip(
+                    label = stringResource(R.string.moon_path_anchored),
+                    selected = s.moonPathMode == MoonPathMode.ANCHORED,
+                    onClick = { onSelectMoonPathMode(MoonPathMode.ANCHORED) },
+                    testTag = "moon_path_anchored",
+                )
+            }
+            if (s.moonPathMode == MoonPathMode.ANCHORED) {
+                val moonPos = s.moonWaterPos.toFloat().coerceIn(0f, 1f)
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(10.dp)),
+                ) {
+                    val w = size.width
+                    val h = size.height
+                    val horizonY = h * 0.62f
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0f to Color(0xFF061022),
+                            0.6f to Color(0xFF0F2442),
+                            0.62f to Color(0xFF06172A),
+                            1f to Color(0xFF030B16),
+                        ),
+                    )
+                    for (q in 1..3) {
+                        val qx = w * (q / 4f)
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.22f),
+                            start = Offset(qx, 4f),
+                            end = Offset(qx, h - 4f),
+                            strokeWidth = 1.5f,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)),
+                        )
+                    }
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.45f),
+                        start = Offset(0f, horizonY),
+                        end = Offset(w, horizonY),
+                        strokeWidth = 1.5f,
+                    )
+                    val lhX = w * 0.83f
+                    drawRect(
+                        color = Color(0xFFCFD8E6),
+                        topLeft = Offset(lhX - 3f, horizonY - 18f),
+                        size = Size(6f, 18f),
+                    )
+                    drawCircle(
+                        color = Color(0xFFFFE082),
+                        radius = 3.5f,
+                        center = Offset(lhX, horizonY - 19f),
+                    )
+                    val moonX = (w * moonPos).coerceIn(10f, w - 10f)
+                    drawCircle(
+                        color = Color(0x44A5C8FF),
+                        radius = 12f,
+                        center = Offset(moonX, horizonY - 11f),
+                    )
+                    drawCircle(
+                        color = Color(0xFFE8F1FF),
+                        radius = 5.8f,
+                        center = Offset(moonX, horizonY - 11f),
+                    )
+                    drawCircle(
+                        color = Color(0xFF93C5FD),
+                        radius = 6.3f,
+                        center = Offset(moonX, horizonY - 11f),
+                        style = Stroke(width = 1.4f),
+                    )
+                }
+                SeaSliderRow(
+                    label = stringResource(R.string.label_moon_water),
+                    icon = Icons.Rounded.NightsStay,
+                    value = moonPos,
+                    valueRange = 0f..1f,
+                    trailingText = "${(moonPos * 100f).roundToInt()}%",
+                    onValueChange = { onMoonWaterPosChanged(it.toDouble()) },
+                    testTag = "slider_moon_water_pos",
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    PresetChip(
+                        label = stringResource(R.string.moon_near_lighthouse),
+                        selected = abs(s.moonWaterPos - 0.66) < 0.03,
+                        onClick = { onMoonWaterPosChanged(0.66) },
+                        testTag = "moon_anchor_lighthouse",
                     )
                 }
             }

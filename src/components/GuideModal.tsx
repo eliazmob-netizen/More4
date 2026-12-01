@@ -179,23 +179,23 @@ export function GuideModal({ isOpen, onClose, onOpenPresets }: GuideModalProps) 
             </article>
           </div>
 
-          {/* Блок 7: Траектория солнца и точка заката у маяка */}
+          {/* Блок 7: Траектория солнца и луны у маяка */}
           <article className="rounded-2xl border border-white/14 bg-[#0d1c31] p-4">
             <h3 className="text-sm font-bold text-white">
-              7. Траектория солнца и точка заката у маяка (3-я четверть)
+              7. Траектории солнца и луны у маяка (3-я четверть)
             </h3>
             <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs leading-relaxed text-slate-300">
               <li>
-                Из-за смены сезонов настоящее солнце летом уходит севернее (правее), а зимой — южнее (левее). Чтобы закат всегда оставался рядом с маяком в 3-й четверти, во вкладке <strong className="text-white">«Закаты»</strong> добавлен переключатель <strong className="text-amber-300">«Траектория солнца»</strong>.
+                Из-за смены сезонов и лунных фаз реальные солнце и луна уходят севернее или южнее. Чтобы закат и лунная дорожка оставались рядом с маяком в 3-й четверти, во вкладке <strong className="text-white">«Закаты»</strong> доступны переключатели <strong className="text-amber-300">«Траектория солнца»</strong> и <strong className="text-sky-300">«Траектория луны»</strong>.
               </li>
               <li>
-                Режим <strong className="text-white">«Точка заката на воде»</strong> (включён по умолчанию) фиксирует заход солнца на <strong className="text-amber-200">66% ширины экрана</strong> — в 3-й четверти прямо рядом с маяком, в любое время года и на любом пресете.
+                Режимы <strong className="text-white">«Точка заката на воде»</strong> и <strong className="text-white">«Точка луны на воде»</strong> (включены по умолчанию) фиксируют положение светил на <strong className="text-amber-200">66% ширины экрана</strong> — в 3-й четверти прямо рядом с маяком, в любое время года и на любом пресете.
               </li>
               <li>
-                Ползунок <strong className="text-white">«Вход в воду» (0–100%)</strong> и шкала с горизонтом позволяют подвинуть закат в любую точку вдоль воды (<span className="font-mono-tabular text-slate-200">0%</span> — левый край, <span className="font-mono-tabular text-slate-200">50%</span> — центр, <span className="font-mono-tabular text-slate-200">66%</span> — у маяка, <span className="font-mono-tabular text-slate-200">83%</span> — прямо за башней).
+                Ползунки <strong className="text-white">«Вход в воду»</strong> и <strong className="text-white">«Положение луны» (0–100%)</strong> на наглядных шкалах позволяют подвинуть солнце или луну в любую точку вдоль воды (<span className="font-mono-tabular text-slate-200">0%</span> — левый край, <span className="font-mono-tabular text-slate-200">50%</span> — центр, <span className="font-mono-tabular text-slate-200">66%</span> — у маяка, <span className="font-mono-tabular text-slate-200">83%</span> — прямо за башней).
               </li>
               <li>
-                Режим <strong className="text-white">«Естественная (по сезону)»</strong> возвращает реальный астрономический азимут заката для вашей широты и даты.
+                Режимы <strong className="text-white">«Естественная (по сезону / по фазе)»</strong> возвращают реальный астрономический азимут солнца и луны для вашей широты и даты.
               </li>
             </ul>
           </article>
@@ -232,13 +232,13 @@ export function GuideModal({ isOpen, onClose, onOpenPresets }: GuideModalProps) 
             </h3>
             <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-300">
               <li>
-                <strong className="text-white">Пресеты 1–4:</strong> «Авторежим» (живая погода по GPS + реальное время), «Свежий бриз» (живой ход суток с лёгкими облаками), «Ясный полдень» (вечный полдень 12:00 и лазурная вода), «Симфония заката» (непрерывный закат со сменой 5 палитр).
+                <strong className="text-white">Пресеты 1–4:</strong> «Авторежим» (живая погода по GPS + реальное время), «Свежий бриз» (живой ход суток с лёгкими облаками), «Ясный полдень» (вечный полдень 12:00 и лазурная вода), «Симфония заката» (непрерывный закат со сменой 5 палитр). Виджет погоды в готовых пресетах по умолчанию скрыт, его всегда можно включить во вкладке «Сцена».
               </li>
               <li>
                 <strong className="text-white">Пресеты 5–8:</strong> «Ручная настройка» открывает панель вкладок; «Мои пресеты 6–8» сохраняют любую сцену кнопкой <strong className="text-sky-300">«Сохранить»</strong> и переименовываются через ✏️.
               </li>
               <li>
-                <strong className="text-white">Вкладка «Закаты»:</strong> режим заката («По погоде» / «Случайный»), 5 палитр неба/воды, быстрые сцены («Закат и маяк», «Закат + луна», «Август и маяк», «Облачная ночь»), время суток и ползунок «Час», чекбоксы «По часам» и «Сутки за минуту», а также <strong className="text-amber-300">«Траектория солнца»</strong> и шкала входа в воду.
+                <strong className="text-white">Вкладка «Закаты»:</strong> режим заката («По погоде» / «Случайный»), 5 палитр неба/воды, быстрые сцены («Закат и маяк», «Закат + луна», «Август и маяк», «Облачная ночь»), время суток и ползунок «Час», чекбоксы «По часам» и «Сутки за минуту», а также <strong className="text-amber-300">«Траектория солнца»</strong> и <strong className="text-sky-300">«Траектория луны»</strong> со шкалами вдоль воды.
               </li>
               <li>
                 <strong className="text-white">Вкладка «Погода»:</strong> поиск города и реальная погода Open-Meteo, пресеты «Ясно / Бриз / Облачно / Пасмурно / Дождь / Шторм / Туман / Радуга» и ползунки «Облака», «Ветер», «Дождь», «Туман».

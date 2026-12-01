@@ -149,7 +149,7 @@ export function SeaCanvas({
     let lastQualityMode = stateRef.current.qualityMode;
     let lastSelectedShipId = stateRef.current.selectedShipId;
     let lastShipRotationMode = stateRef.current.shipRotationMode;
-    let lastSunPathKey = `${stateRef.current.sunPathMode}:${stateRef.current.sunsetWaterPos.toFixed(3)}`;
+    let lastSunPathKey = `${stateRef.current.sunPathMode}:${stateRef.current.sunsetWaterPos.toFixed(3)}:${stateRef.current.moonPathMode}:${stateRef.current.moonWaterPos.toFixed(3)}`;
     let lastSpawnSeen = spawnRef.current;
     let simHours = stateRef.current.t;
     let flash = 0;
@@ -464,7 +464,7 @@ export function SeaCanvas({
         s.scrollMode === 'fixed' && !s.gyroMode && Math.abs(wrapDeg(exploreRef.current.yaw)) < 2.0;
       activeHalfAz = singleScreenActive ? computeSingleScreenLutHalfAz(cv.width, cv.height) : 1.6;
 
-      const sunPathKey = `${s.sunPathMode}:${s.sunsetWaterPos.toFixed(3)}`;
+      const sunPathKey = `${s.sunPathMode}:${s.sunsetWaterPos.toFixed(3)}:${s.moonPathMode}:${s.moonWaterPos.toFixed(3)}`;
       if (sunPathKey !== lastSunPathKey) {
         lastSunPathKey = sunPathKey;
         lutT = -9999;

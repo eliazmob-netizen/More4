@@ -15,6 +15,7 @@ import com.example.simulation.CustomPresetSlot
 import com.example.simulation.FpsStats
 import com.example.simulation.LighthouseMode
 import com.example.simulation.LighthouseStyle
+import com.example.simulation.MoonPathMode
 import com.example.simulation.PresetId
 import com.example.simulation.QualityMode
 import com.example.simulation.SeaRenderer
@@ -212,6 +213,8 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                         nightShade = saved.nightShade,
                         sunPathMode = saved.sunPathMode,
                         sunsetWaterPos = saved.sunsetWaterPos,
+                        moonPathMode = saved.moonPathMode,
+                        moonWaterPos = saved.moonWaterPos,
                     ),
                 )
             }
@@ -1436,6 +1439,39 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
         persistCurrentState(immediate = false)
     }
 
+    fun onSelectMoonPathMode(mode: MoonPathMode) {
+        timeRevision++
+        _uiState.update {
+            it.copy(
+                seaState = it.seaState.copy(moonPathMode = mode),
+                statusMessage = if (mode == MoonPathMode.ANCHORED) {
+                    val pct = (it.seaState.moonWaterPos * 100.0).toInt()
+                    "Луна закреплена над водой ($pct%)"
+                } else {
+                    "Траектория луны: естественная по фазе"
+                },
+            )
+        }
+        pushStateToRenderer()
+        persistCurrentState(immediate = true)
+    }
+
+    fun onMoonWaterPosChanged(pos: Double) {
+        val clamped = pos.coerceIn(0.0, 1.0)
+        timeRevision++
+        _uiState.update {
+            it.copy(
+                seaState = it.seaState.copy(
+                    moonPathMode = MoonPathMode.ANCHORED,
+                    moonWaterPos = clamped,
+                ),
+                statusMessage = "Положение луны на воде: ${(clamped * 100.0).toInt()}%",
+            )
+        }
+        pushStateToRenderer()
+        persistCurrentState(immediate = false)
+    }
+
     fun onAdvanceSunsetSymphony() {
         val s = _uiState.value.seaState
         if (!s.sunsetSymphony) return
@@ -1535,6 +1571,8 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                             fastDay = false,
                             sunsetSymphony = false,
                             sunsetMode = SunsetMode.AUTO,
+                            showWeatherHud = false,
+                            t = AtmosphereMath.hoursNow(it.seaState.utcOffsetSeconds),
                             doy = doy,
                         ),
                     )
@@ -1567,6 +1605,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                             realTime = true,
                             fastDay = false,
                             sunsetSymphony = false,
+                            showWeatherHud = false,
                             t = AtmosphereMath.hoursNow(it.seaState.utcOffsetSeconds),
                             wind = 0.22,
                             cloud = 0.25,
@@ -1606,6 +1645,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                             realTime = false,
                             fastDay = false,
                             sunsetSymphony = false,
+                            showWeatherHud = false,
                             t = 12.0,
                             wind = 0.22,
                             cloud = 0.25,
@@ -1648,6 +1688,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                             realTime = false,
                             fastDay = false,
                             sunsetSymphony = true,
+                            showWeatherHud = false,
                             sunsetMode = SunsetMode.RANDOM,
                             activeSunsetId = nextId,
                             t = win.startHour,

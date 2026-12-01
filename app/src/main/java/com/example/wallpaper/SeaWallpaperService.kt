@@ -193,6 +193,8 @@ class SeaWallpaperService : WallpaperService() {
                 prev.fastDay != saved.fastDay ||
                 prev.sunPathMode != saved.sunPathMode ||
                 abs(prev.sunsetWaterPos - saved.sunsetWaterPos) > 0.002 ||
+                prev.moonPathMode != saved.moonPathMode ||
+                abs(prev.moonWaterPos - saved.moonWaterPos) > 0.002 ||
                 (!saved.realTime && !saved.fastDay && prev.manualTimeHours != saved.manualTimeHours)
             ) {
                 timeRevision++
@@ -262,6 +264,8 @@ class SeaWallpaperService : WallpaperService() {
                     sunsetSymphony = false,
                     sunPathMode = saved.sunPathMode,
                     sunsetWaterPos = saved.sunsetWaterPos,
+                    moonPathMode = saved.moonPathMode,
+                    moonWaterPos = saved.moonWaterPos,
                 )
             } else {
                 currentState.copy(
@@ -314,6 +318,8 @@ class SeaWallpaperService : WallpaperService() {
                     sunsetSymphony = saved.sunsetSymphony,
                     sunPathMode = saved.sunPathMode,
                     sunsetWaterPos = saved.sunsetWaterPos,
+                    moonPathMode = saved.moonPathMode,
+                    moonWaterPos = saved.moonWaterPos,
                 )
             }
 

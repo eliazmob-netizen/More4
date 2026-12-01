@@ -584,6 +584,110 @@ export function ControlsDrawer({
                     </div>
                   )}
                 </div>
+
+                <div className={`md:col-span-2 ${mainSectionClass}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className={mainHeadingClass}>Траектория луны</span>
+                    <span className="text-[11px] text-slate-300/80">
+                      {seaState.moonPathMode === 'anchored'
+                        ? 'Точка луны фиксирована вдоль воды'
+                        : 'Астрономический азимут по фазе'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onUpdateState({ moonPathMode: 'natural' }, true)}
+                      className={`rounded-lg px-3 py-2 text-xs font-semibold transition whitespace-nowrap ${
+                        seaState.moonPathMode === 'natural'
+                          ? 'bg-sky-300 text-slate-950'
+                          : 'border border-white/12 bg-white/[0.05] text-slate-200 hover:bg-white/12'
+                      }`}
+                    >
+                      Естественная (по фазе)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateState({ moonPathMode: 'anchored' }, true)}
+                      className={`rounded-lg px-3 py-2 text-xs font-semibold transition whitespace-nowrap ${
+                        seaState.moonPathMode === 'anchored'
+                          ? 'bg-sky-300 text-slate-950'
+                          : 'border border-white/12 bg-white/[0.05] text-slate-200 hover:bg-white/12'
+                      }`}
+                    >
+                      Точка луны на воде
+                    </button>
+                  </div>
+
+                  {seaState.moonPathMode === 'anchored' && (
+                    <div className="space-y-2.5 pt-1">
+                      <svg
+                        viewBox="0 0 320 44"
+                        preserveAspectRatio="none"
+                        className="h-11 w-full rounded-xl border border-white/12"
+                      >
+                        <defs>
+                          <linearGradient id="horizonMoonSky" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#071326" />
+                            <stop offset="96%" stopColor="#173255" />
+                            <stop offset="100%" stopColor="#061A30" />
+                          </linearGradient>
+                          <linearGradient id="horizonMoonSea" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#081E36" />
+                            <stop offset="100%" stopColor="#04101D" />
+                          </linearGradient>
+                        </defs>
+                        <rect x="0" y="0" width="320" height="27" fill="url(#horizonMoonSky)" />
+                        <rect x="0" y="27" width="320" height="17" fill="url(#horizonMoonSea)" />
+                        <line x1="80" y1="4" x2="80" y2="40" stroke="white" strokeOpacity="0.22" strokeDasharray="4 4" strokeWidth="1.2" />
+                        <line x1="160" y1="4" x2="160" y2="40" stroke="white" strokeOpacity="0.22" strokeDasharray="4 4" strokeWidth="1.2" />
+                        <line x1="240" y1="4" x2="240" y2="40" stroke="white" strokeOpacity="0.22" strokeDasharray="4 4" strokeWidth="1.2" />
+                        <line x1="0" y1="27" x2="320" y2="27" stroke="white" strokeOpacity="0.45" strokeWidth="1.3" />
+                        {/* Маяк в 4-й четверти (~83%) */}
+                        <rect x="262.5" y="10" width="6" height="17" fill="#ECE8DF" />
+                        <circle cx="265.5" cy="9" r="3" fill="#FFE082" />
+                        {/* Точка луны вдоль воды */}
+                        <circle
+                          cx={Math.max(10, Math.min(310, seaState.moonWaterPos * 320))}
+                          cy="17"
+                          r="11"
+                          fill="#93C5FD"
+                          fillOpacity="0.30"
+                        />
+                        <circle
+                          cx={Math.max(10, Math.min(310, seaState.moonWaterPos * 320))}
+                          cy="17"
+                          r="5.2"
+                          fill="#E2EEFF"
+                          stroke="#93C5FD"
+                          strokeWidth="1.2"
+                        />
+                      </svg>
+
+                      <SliderRow
+                        label="Положение луны"
+                        valueText={`${Math.round(seaState.moonWaterPos * 100)}%`}
+                        value={seaState.moonWaterPos}
+                        min={0}
+                        max={1}
+                        step={0.01}
+                        onChange={(v) => onUpdateState({ moonPathMode: 'anchored', moonWaterPos: v }, true)}
+                      />
+
+                      <button
+                        type="button"
+                        onClick={() => onUpdateState({ moonPathMode: 'anchored', moonWaterPos: 0.66 }, true)}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap ${
+                          Math.abs(seaState.moonWaterPos - 0.66) < 0.03
+                            ? 'bg-sky-300 text-slate-950'
+                            : 'border border-white/12 bg-white/[0.05] text-slate-200 hover:bg-white/12'
+                        }`}
+                      >
+                        У маяка (3-я четверть · 66%)
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 

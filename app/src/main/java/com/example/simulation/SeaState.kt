@@ -112,6 +112,11 @@ enum class SunPathMode {
     ANCHORED,
 }
 
+enum class MoonPathMode {
+    NATURAL,
+    ANCHORED,
+}
+
 enum class PresetId(val id: String) {
     AUTO_FULL("auto_full"),
     AUTO_CLEAR_TIME("auto_clear_time"),
@@ -192,7 +197,7 @@ data class SeaState(
     val colorProfile: ColorProfile = ColorProfile.VIVID,
     val sunsetMode: SunsetMode = SunsetMode.RANDOM,
     val activeSunsetId: SunsetVariantId = SunsetVariantId.CORAL,
-    val showWeatherHud: Boolean = true,
+    val showWeatherHud: Boolean = false,
     val weatherHudTopPct: Double = 0.14,
     val cityName: String = "",
     val temperatureC: Double? = null,
@@ -209,6 +214,8 @@ data class SeaState(
     val sunsetSymphony: Boolean = false,
     val sunPathMode: SunPathMode = SunPathMode.ANCHORED,
     val sunsetWaterPos: Double = 0.66,
+    val moonPathMode: MoonPathMode = MoonPathMode.ANCHORED,
+    val moonWaterPos: Double = 0.66,
 )
 
 data class FrameParams(

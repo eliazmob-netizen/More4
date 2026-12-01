@@ -11,6 +11,7 @@ import com.example.simulation.ColorProfile
 import com.example.simulation.CustomPresetSlot
 import com.example.simulation.LighthouseMode
 import com.example.simulation.LighthouseStyle
+import com.example.simulation.MoonPathMode
 import com.example.simulation.PresetId
 import com.example.simulation.QualityMode
 import com.example.simulation.SeaState
@@ -69,7 +70,7 @@ data class SavedPreferences(
     val scenicMoon: Boolean = true,
     val sunsetMode: SunsetMode = SunsetMode.RANDOM,
     val activeSunsetId: SunsetVariantId = SunsetVariantId.CORAL,
-    val showWeatherHud: Boolean = true,
+    val showWeatherHud: Boolean = false,
     val weatherHudTopPct: Double = 0.14,
     val cityName: String = "",
     val temperatureC: Double? = null,
@@ -79,6 +80,8 @@ data class SavedPreferences(
     val sunsetSymphony: Boolean = false,
     val sunPathMode: SunPathMode = SunPathMode.ANCHORED,
     val sunsetWaterPos: Double = 0.66,
+    val moonPathMode: MoonPathMode = MoonPathMode.ANCHORED,
+    val moonWaterPos: Double = 0.66,
     val activePresetId: PresetId = PresetId.DAILY_SUNSET,
     val customSlots: List<CustomPresetSlot> = defaultCustomSlots(),
 )
@@ -134,6 +137,8 @@ class PreferencesRepository(private val context: Context) {
         val SUNSET_SYMPHONY = booleanPreferencesKey("sea_sunset_symphony")
         val SUN_PATH_MODE = stringPreferencesKey("sea_sun_path_mode")
         val SUNSET_WATER_POS = doublePreferencesKey("sea_sunset_water_pos")
+        val MOON_PATH_MODE = stringPreferencesKey("sea_moon_path_mode")
+        val MOON_WATER_POS = doublePreferencesKey("sea_moon_water_pos")
         val ACTIVE_PRESET_ID = stringPreferencesKey("sea_active_preset_id")
         val CUSTOM_SLOTS_JSON = stringPreferencesKey("sea_custom_slots_json")
     }
@@ -175,6 +180,9 @@ class PreferencesRepository(private val context: Context) {
         val sunPathMode = prefs[Keys.SUN_PATH_MODE]?.let { raw ->
             SunPathMode.entries.firstOrNull { it.name == raw }
         } ?: SunPathMode.ANCHORED
+        val moonPathMode = prefs[Keys.MOON_PATH_MODE]?.let { raw ->
+            MoonPathMode.entries.firstOrNull { it.name == raw }
+        } ?: MoonPathMode.ANCHORED
         val customSlots = decodeCustomSlots(prefs[Keys.CUSTOM_SLOTS_JSON])
         SavedPreferences(
             autoMode = prefs[Keys.AUTO_MODE] ?: false,
@@ -216,7 +224,7 @@ class PreferencesRepository(private val context: Context) {
             scenicMoon = prefs[Keys.SCENIC_MOON] ?: true,
             sunsetMode = sunsetMode,
             activeSunsetId = activeSunsetId,
-            showWeatherHud = prefs[Keys.SHOW_WEATHER_HUD] ?: true,
+            showWeatherHud = prefs[Keys.SHOW_WEATHER_HUD] ?: false,
             weatherHudTopPct = (prefs[Keys.WEATHER_HUD_TOP_PCT] ?: 0.14).coerceIn(0.02, 0.60),
             cityName = prefs[Keys.CITY_NAME] ?: "",
             temperatureC = prefs[Keys.TEMPERATURE_C],
@@ -226,6 +234,8 @@ class PreferencesRepository(private val context: Context) {
             sunsetSymphony = prefs[Keys.SUNSET_SYMPHONY] ?: false,
             sunPathMode = sunPathMode,
             sunsetWaterPos = (prefs[Keys.SUNSET_WATER_POS] ?: 0.66).coerceIn(0.0, 1.0),
+            moonPathMode = moonPathMode,
+            moonWaterPos = (prefs[Keys.MOON_WATER_POS] ?: 0.66).coerceIn(0.0, 1.0),
             activePresetId = activePresetId,
             customSlots = customSlots,
         )
@@ -304,6 +314,8 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.SUNSET_SYMPHONY] = state.sunsetSymphony
             prefs[Keys.SUN_PATH_MODE] = state.sunPathMode.name
             prefs[Keys.SUNSET_WATER_POS] = state.sunsetWaterPos
+            prefs[Keys.MOON_PATH_MODE] = state.moonPathMode.name
+            prefs[Keys.MOON_WATER_POS] = state.moonWaterPos
         }
     }
 
@@ -393,6 +405,8 @@ class PreferencesRepository(private val context: Context) {
                 put("shipQuality", state.shipQuality.name)
                 put("sunPathMode", state.sunPathMode.name)
                 put("sunsetWaterPos", state.sunsetWaterPos)
+                put("moonPathMode", state.moonPathMode.name)
+                put("moonWaterPos", state.moonWaterPos)
             }.toString()
         }
 
@@ -441,6 +455,8 @@ class PreferencesRepository(private val context: Context) {
                     shipQuality = ShipQuality.entries.firstOrNull { it.name == o.optString("shipQuality") } ?: base.shipQuality,
                     sunPathMode = SunPathMode.entries.firstOrNull { it.name == o.optString("sunPathMode") } ?: base.sunPathMode,
                     sunsetWaterPos = o.optDouble("sunsetWaterPos", base.sunsetWaterPos).coerceIn(0.0, 1.0),
+                    moonPathMode = MoonPathMode.entries.firstOrNull { it.name == o.optString("moonPathMode") } ?: base.moonPathMode,
+                    moonWaterPos = o.optDouble("moonWaterPos", base.moonWaterPos).coerceIn(0.0, 1.0),
                 )
             } catch (_: Exception) {
                 base

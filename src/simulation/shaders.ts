@@ -391,7 +391,7 @@ vec3 sky(vec3 rd, bool disk) {
   }
 
   if (uBow > 0.01) {
-    float ang = acos(clamp(dot(rd, -uSun), -1.0, 1.0)) * 57.2958;
+    float ang = acos(clamp(dot(rd, -uSun), -0.9999, 0.9999)) * 57.2958;
     for (int i = 0; i < 2; i++) {
       float c0 = i == 0 ? 41.0 : 51.5;
       float x = (ang - (c0 - 1.6)) / 3.2;
@@ -632,27 +632,6 @@ vec3 sea(vec3 ro, vec3 rd) {
   vec4 ob2 = objects(r, gl2);
   refl = mix(refl, ob2.rgb, ob2.a) + gl2;
 
-  // Solar & sunset glitter path across ocean wave facets
-  float cloudOcc = 1.0 - uCloud * 0.70;
-  float sunRefl = max(dot(r, uSun), 0.0);
-  float sharpGlint = safePow(sunRefl, 760.0);
-  float mediumPath = safePow(sunRefl, 54.0);
-  float broadSheen = safePow(sunRefl, 10.0) * uSunsetStr;
-  vec3 glintCol = mix(uSunL, uSunsetWaterGlint, uSunsetStr * 0.78);
-  refl += uSunD * 0.014 * sharpGlint * cloudOcc;
-  refl += glintCol * (0.28 * mediumPath + 0.22 * broadSheen) * cloudOcc * (1.0 - 0.55 * uRain);
-
-  // Lunar glitter path ("лунная дорожка") across ocean wave facets!
-  if (uMoonL > 0.02 && uMoon.y > -0.08) {
-    float moonRefl = max(dot(r, uMoon), 0.0);
-    float mSharp = safePow(moonRefl, 620.0);
-    float mPath = safePow(moonRefl, 48.0);
-    float mBroad = safePow(moonRefl, 10.0);
-    float mVis = uMoonL * (1.0 - uCloud * 0.56) * (1.0 - 0.55 * uRain);
-    vec3 moonSparkleCol = vec3(0.84, 0.92, 1.0);
-    refl += moonSparkleCol * (1.55 * mSharp + 0.58 * mPath + 0.20 * mBroad) * mVis;
-  }
-
   // Deep ocean body & subsurface scattering (richer midnight indigo at night, adjusted by uNightShade)
   float nightTone = clamp(1.0 + uNightShade * 0.78, 0.24, 1.85);
   float sss = clamp(h0 * 0.7 + 0.45, 0.0, 1.0);
@@ -662,6 +641,32 @@ vec3 sea(vec3 ro, vec3 rd) {
   vec3 body = (deepWater + glowWater * sss) * (uAmb * 2.4 * (1.0 - 0.4 * uCloud - 0.35 * uRain) + uSunL * max(dot(n, uSun), 0.0) * 0.35 + nightAmbient);
 
   vec3 col = mix(body, refl, F);
+
+  // Solar & sunset glitter path ("солнечная дорожка") across ocean wave facets (day & sunset)
+  float specFres = mix(0.34, 1.0, F);
+  float specWave = 0.68 + 0.68 * smoothstep(0.42, 0.90, n1.b * 0.6 + n2.a * 0.4);
+  if (uSun.y > -0.06) {
+    float sunAbove = smoothstep(-0.06, 0.04, uSun.y);
+    float sunVis = sunAbove * (1.0 - uCloud * 0.64) * (1.0 - 0.55 * uRain);
+    float sunRefl = max(dot(r, uSun), 0.0);
+    float sCore = safePow(sunRefl, 220.0) * specWave;
+    float sPath = safePow(sunRefl, 44.0) * (0.75 + 0.45 * specWave);
+    float sBroad = safePow(sunRefl, 10.0) * (0.24 + 0.76 * uSunsetStr);
+    vec3 sunDaySpec = mix(vec3(1.0, 0.98, 0.93), uSunL * 0.52 + vec3(0.55, 0.52, 0.46), 0.36);
+    vec3 sunGlintTint = mix(sunDaySpec, uSunsetWaterGlint * vec3(1.28, 1.08, 0.88), uSunsetStr * 0.85);
+    col += sunGlintTint * (1.75 * sCore + 0.62 * sPath + 0.22 * sBroad) * sunVis * specFres;
+  }
+
+  // Lunar glitter path ("лунная дорожка") across ocean wave facets
+  if (uMoonL > 0.02 && uMoon.y > -0.08) {
+    float moonRefl = max(dot(r, uMoon), 0.0);
+    float mCore = safePow(moonRefl, 210.0) * specWave;
+    float mPath = safePow(moonRefl, 40.0) * (0.78 + 0.40 * specWave);
+    float mBroad = safePow(moonRefl, 10.0);
+    float mVis = uMoonL * (1.0 - uCloud * 0.56) * (1.0 - 0.55 * uRain);
+    vec3 moonSparkleCol = vec3(0.86, 0.93, 1.0);
+    col += moonSparkleCol * (1.38 * mCore + 0.54 * mPath + 0.18 * mBroad) * mVis * specFres;
+  }
 
   vec2 wd = vec2(cos(uWDir), sin(uWDir));
   float fs = texture2D(uNrm, vec2(dot(p.xz, wd) * 0.09 - uTime * 0.07, dot(p.xz, vec2(-wd.y, wd.x)) * 0.36)).b;

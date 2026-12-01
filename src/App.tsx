@@ -97,6 +97,8 @@ function buildPresetSnapshot(state: SeaState): Partial<SeaState> {
     activeSunsetId: state.activeSunsetId,
     sunPathMode: state.sunPathMode,
     sunsetWaterPos: state.sunsetWaterPos,
+    moonPathMode: state.moonPathMode,
+    moonWaterPos: state.moonWaterPos,
     showWeatherHud: state.showWeatherHud,
     selectedShipId: state.selectedShipId,
     shipRotationMode: state.shipRotationMode,
@@ -191,7 +193,9 @@ function createInitialBundle(): {
     activeSunsetId: initialRandomId,
     sunPathMode: 'anchored',
     sunsetWaterPos: 0.66,
-    showWeatherHud: true,
+    moonPathMode: 'anchored',
+    moonWaterPos: 0.66,
+    showWeatherHud: false,
     temperatureC: null,
     weatherCode: -1,
     precipitationMm: 0,
@@ -711,6 +715,7 @@ export default function App() {
           fastDay: false,
           sunsetSymphony: false,
           sunsetMode: 'auto',
+          showWeatherHud: false,
           doy,
         }));
         setShowPresetsMenu(false);
@@ -750,6 +755,7 @@ export default function App() {
           lhOn: true,
           shipOn: true,
           shipRotationMode: 'random_all',
+          showWeatherHud: false,
           doy,
         }));
         setTimeRevision((r) => r + 1);
@@ -781,6 +787,7 @@ export default function App() {
           lhOn: true,
           shipOn: true,
           shipRotationMode: 'random_all',
+          showWeatherHud: false,
           doy,
         }));
         setTimeRevision((r) => r + 1);
@@ -819,6 +826,7 @@ export default function App() {
           lhOn: true,
           shipOn: true,
           shipRotationMode: 'random_all',
+          showWeatherHud: false,
           doy,
         }));
         setTimeRevision((r) => r + 1);

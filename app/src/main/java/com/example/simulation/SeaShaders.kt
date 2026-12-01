@@ -346,7 +346,7 @@ vec3 sky(vec3 rd,bool disk){
     }
   }
   if(uBow>0.01){
-    float ang=acos(clamp(dot(rd,-uSun),-1.0,1.0))*57.2958;
+    float ang=acos(clamp(dot(rd,-uSun),-0.9999,0.9999))*57.2958;
     for(int i=0;i<2;i++){
       float c0=i==0?41.0:51.5;
       float x=(ang-(c0-1.6))/3.2;
@@ -394,7 +394,8 @@ vec4 objects(vec3 rd,out vec3 glow){
     float islSpan=mix(0.052,0.068,isCottage);
     float ux=abs(u)/islSpan;
     float crag=0.78+0.26*noise(vec2(u*140.0,1.7))+0.18*noise(vec2(u*340.0,5.3));
-    float sideBoulder=exp(-pow((u+0.034)/0.013,2.0))*0.0042+exp(-pow((u-0.038)/0.014,2.0))*0.0045;
+    float sb1=(u+0.034)/0.013,sb2=(u-0.038)/0.014;
+    float sideBoulder=exp(-(sb1*sb1))*0.0042+exp(-(sb2*sb2))*0.0045;
     float isl=by+(mix(0.0085,0.0102,isCottage)*safePow(max(1.0-ux*ux,0.0),1.45)+sideBoulder*isCottage)*crag;
     float ti=(ay-(by+0.007))/h;
     float tw=mix(w0,w1,clamp(ti,0.0,1.0));
@@ -407,7 +408,8 @@ vec4 objects(vec3 rd,out vec3 glow){
     float aI=smoothstep(-pa,pa,isl-ay)*smoothstep(-pa,pa,ay+0.0018)*step(abs(u),islSpan);
     vec3 rockDry=mix(vec3(0.095,0.090,0.084),vec3(0.195,0.175,0.152),rockTex);
     vec3 rockLit=mix(rockDry,vec3(0.045,0.048,0.052),wetBand*0.6)*(uAmb*2.3+uSunL*0.46*(0.32+0.68*lam)+vec3(0.06,0.09,0.15)*uNight);
-    float shoreFoam=exp(-pow((ay-(by+0.0004))/0.0011,2.0))*step(abs(u),islSpan*0.92)*(0.45+0.55*noise(vec2(u*240.0,uTime*0.4)));
+    float sfD=(ay-(by+0.0004))/0.0011;
+    float shoreFoam=exp(-(sfD*sfD))*step(abs(u),islSpan*0.92)*(0.45+0.55*noise(vec2(u*240.0,uTime*0.4)));
     col=mix(rockLit,vec3(0.62,0.68,0.74)*(uAmb*1.8+sunTint*0.35+vec3(0.14,0.18,0.24)*uMoonL),shoreFoam*0.42);
     al=aI;
 
@@ -583,25 +585,6 @@ vec3 sea(vec3 ro,vec3 rd){
   vec4 ob2=objects(r,gl2);
   refl=mix(refl,ob2.rgb,ob2.a)+gl2;
 
-  float cloudOcc=1.0-uCloud*0.70;
-  float sunRefl=max(dot(r,uSun),0.0);
-  float sharpGlint=safePow(sunRefl,760.0);
-  float mediumPath=safePow(sunRefl,54.0);
-  float broadSheen=safePow(sunRefl,10.0)*uSunsetStr;
-  vec3 glintCol=mix(uSunL,uSunsetWaterGlint,uSunsetStr*0.78);
-  refl+=uSunD*0.014*sharpGlint*cloudOcc;
-  refl+=glintCol*(0.28*mediumPath+0.22*broadSheen)*cloudOcc*(1.0-0.55*uRain);
-
-  if(uMoonL>0.02&&uMoon.y>-0.08){
-    float moonRefl=max(dot(r,uMoon),0.0);
-    float mSharp=safePow(moonRefl,620.0);
-    float mPath=safePow(moonRefl,48.0);
-    float mBroad=safePow(moonRefl,10.0);
-    float mVis=uMoonL*(1.0-uCloud*0.56)*(1.0-0.55*uRain);
-    vec3 moonSparkleCol=vec3(0.84,0.92,1.0);
-    refl+=moonSparkleCol*(1.55*mSharp+0.58*mPath+0.20*mBroad)*mVis;
-  }
-
   float nightTone=clamp(1.0+uNightShade*0.78,0.24,1.85);
   float sss=clamp(h0*0.7+0.45,0.0,1.0);
   vec3 deepWater=mix(vec3(0.01,0.05,0.075),vec3(0.006,0.075,0.14),uVivid);
@@ -609,6 +592,30 @@ vec3 sea(vec3 ro,vec3 rd){
   vec3 nightAmbient=vec3(0.015,0.032,0.068)*nightTone*uNight*(0.65+0.35*uMoonL);
   vec3 body=(deepWater+glowWater*sss)*(uAmb*2.4*(1.0-0.4*uCloud-0.35*uRain)+uSunL*max(dot(n,uSun),0.0)*0.35+nightAmbient);
   vec3 col=mix(body,refl,F);
+
+  float specFres=mix(0.34,1.0,F);
+  float specWave=0.68+0.68*smoothstep(0.42,0.90,n1.b*0.6+n2.a*0.4);
+  if(uSun.y>-0.06){
+    float sunAbove=smoothstep(-0.06,0.04,uSun.y);
+    float sunVis=sunAbove*(1.0-uCloud*0.64)*(1.0-0.55*uRain);
+    float sunRefl=max(dot(r,uSun),0.0);
+    float sCore=safePow(sunRefl,220.0)*specWave;
+    float sPath=safePow(sunRefl,44.0)*(0.75+0.45*specWave);
+    float sBroad=safePow(sunRefl,10.0)*(0.24+0.76*uSunsetStr);
+    vec3 sunDaySpec=mix(vec3(1.0,0.98,0.93),uSunL*0.52+vec3(0.55,0.52,0.46),0.36);
+    vec3 sunGlintTint=mix(sunDaySpec,uSunsetWaterGlint*vec3(1.28,1.08,0.88),uSunsetStr*0.85);
+    col+=sunGlintTint*(1.75*sCore+0.62*sPath+0.22*sBroad)*sunVis*specFres;
+  }
+
+  if(uMoonL>0.02&&uMoon.y>-0.08){
+    float moonRefl=max(dot(r,uMoon),0.0);
+    float mCore=safePow(moonRefl,210.0)*specWave;
+    float mPath=safePow(moonRefl,40.0)*(0.78+0.40*specWave);
+    float mBroad=safePow(moonRefl,10.0);
+    float mVis=uMoonL*(1.0-uCloud*0.56)*(1.0-0.55*uRain);
+    vec3 moonSparkleCol=vec3(0.86,0.93,1.0);
+    col+=moonSparkleCol*(1.38*mCore+0.54*mPath+0.18*mBroad)*mVis*specFres;
+  }
 
   vec2 wd=vec2(cos(uWDir),sin(uWDir));
   float fs=texture2D(uNrm,vec2(dot(p.xz,wd)*0.09-uTime*0.07,dot(p.xz,vec2(-wd.y,wd.x))*0.36)).b;

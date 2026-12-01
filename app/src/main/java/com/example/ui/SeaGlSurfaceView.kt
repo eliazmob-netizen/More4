@@ -34,13 +34,19 @@ fun SeaGlSurfaceView(
     modifier: Modifier = Modifier,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    var glController by remember { mutableStateOf<TextureGlController?>(null) }
+    val glController = remember(renderer) {
+        TextureGlController(
+            renderer = renderer,
+            initiallyPaused = !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
+        )
+    }
 
     DisposableEffect(lifecycleOwner, glController) {
+        glController.setPaused(!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> glController?.setPaused(false)
-                Lifecycle.Event.ON_PAUSE -> glController?.setPaused(true)
+                Lifecycle.Event.ON_RESUME -> glController.setPaused(false)
+                Lifecycle.Event.ON_PAUSE -> glController.setPaused(true)
                 else -> Unit
             }
         }
@@ -68,11 +74,9 @@ fun SeaGlSurfaceView(
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
-                val controller = TextureGlController(renderer)
-                glController = controller
                 TextureView(context).apply {
                     isOpaque = true
-                    surfaceTextureListener = controller
+                    surfaceTextureListener = glController
                 }
             },
         )
@@ -81,10 +85,11 @@ fun SeaGlSurfaceView(
 
 private class TextureGlController(
     private val renderer: SeaRenderer,
+    initiallyPaused: Boolean = false,
 ) : TextureView.SurfaceTextureListener {
 
     private var thread: GlRenderThread? = null
-    private var paused = false
+    private var paused = initiallyPaused
 
     fun setPaused(isPaused: Boolean) {
         paused = isPaused
@@ -126,6 +131,7 @@ private class GlRenderThread(
     private var width = initialWidth
     private var height = initialHeight
     private var sizeChanged = true
+    private var initialFramesRemaining = 2
 
     fun setPaused(value: Boolean) {
         synchronized(lock) {
@@ -140,6 +146,7 @@ private class GlRenderThread(
                 width = newWidth
                 height = newHeight
                 sizeChanged = true
+                if (initialFramesRemaining < 1) initialFramesRemaining = 1
                 lock.notifyAll()
             }
         }
@@ -226,7 +233,7 @@ private class GlRenderThread(
                 val curHeight: Int
                 val doResize: Boolean
                 synchronized(lock) {
-                    while (!shouldExit && paused) {
+                    while (!shouldExit && paused && initialFramesRemaining <= 0) {
                         try {
                             lock.wait()
                         } catch (_: InterruptedException) {
@@ -234,6 +241,9 @@ private class GlRenderThread(
                         }
                     }
                     if (shouldExit) return
+                    if (initialFramesRemaining > 0) {
+                        initialFramesRemaining--
+                    }
                     curWidth = width
                     curHeight = height
                     doResize = sizeChanged

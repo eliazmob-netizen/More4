@@ -113,4 +113,9 @@
     <string name="sun_path_anchored">Точка заката на воде</string>
     <string name="label_sunset_water">Вход в воду</string>
     <string name="sunset_near_lighthouse">У маяка (3-я четверть · 66%)</string>
+    <string name="moon_path_title">Траектория луны</string>
+    <string name="moon_path_natural">Естественная (по фазе)</string>
+    <string name="moon_path_anchored">Точка луны на воде</string>
+    <string name="label_moon_water">Положение луны</string>
+    <string name="moon_near_lighthouse">У маяка (3-я четверть · 66%)</string>
 </resources>
