@@ -1,5 +1,5 @@
 import { computeNormScale } from './atmosphere';
-import { SHIP_QUALITY_SPECS, type FrameParams, type ShipId, type ShipQuality, type ShipState } from './types';
+import { SHIP_QUALITY_SPECS, type ColorProfile, type FrameParams, type ShipId, type ShipQuality, type ShipState } from './types';
 import {
   buildVingilotLarge,
   buildVingilotMini,
@@ -81,6 +81,13 @@ uniform vec3 uFogColor;
 uniform vec3 uSkyZenith;
 uniform vec3 uSkyHorizon;
 uniform vec3 uOceanDeep;
+uniform vec3 uSunsetGlow;
+uniform vec3 uWaterGlint;
+uniform vec3 uCloudWarm;
+uniform float uSunsetStr;
+uniform float uNight;
+uniform float uOvercast;
+uniform float uVivid;
 uniform vec3 uSilmarilWorldPos;
 uniform float uSilmarilGlow;
 uniform float uWaterlineY;
@@ -96,13 +103,26 @@ float safePow(float x, float p) {
     return pow(max(x, 1e-5), p);
 }
 
+vec3 filmicToneShip(vec3 x, float sunsetStr) {
+    vec3 acesCurve = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+    float peak = max(x.r, max(x.g, x.b));
+    float compPeak = (peak * (1.95 * peak + 0.07)) / (peak * (1.88 * peak + 0.62) + 0.11);
+    vec3 hueKept = x * (compPeak / max(peak, 1e-4));
+    float coreDesat = smoothstep(1.1, 4.2, peak) * 0.26;
+    vec3 warmCore = vec3(compPeak) * vec3(1.0, 0.94, 0.82);
+    vec3 sunsetCurve = clamp(mix(hueKept, warmCore, coreDesat), 0.0, 1.0);
+    return mix(acesCurve, sunsetCurve, 0.55 + 0.45 * sunsetStr);
+}
+
 vec3 sampleProceduralIBL(vec3 R, vec3 sunDir) {
     float upMask = smoothstep(-0.18, 0.22, R.y);
     vec3 skyEnv = mix(uSkyHorizon, uSkyZenith, safePow(clamp(R.y, 0.0, 1.0), 0.55));
+    skyEnv += uCloudWarm * 0.22 * uSunsetStr * smoothstep(0.35, -0.05, R.y);
     vec3 seaEnv = mix(uOceanDeep * 1.45, uSkyHorizon * 0.65, smoothstep(-0.8, 0.0, R.y));
+    seaEnv += uWaterGlint * 0.26 * uSunsetStr * (0.35 + 0.65 * max(dot(normalize(vec3(R.x, 0.0, R.z) + vec3(1e-4)), normalize(vec3(sunDir.x, 0.0, sunDir.z) + vec3(1e-4))), 0.0));
     vec3 env = mix(seaEnv, skyEnv, upMask);
-    float sunGlint = safePow(max(dot(R, sunDir), 0.0), 28.0);
-    env += uSunColor * sunGlint * 0.45;
+    float sunGlint = safePow(max(dot(R, sunDir), 0.0), 24.0) * (1.0 - 0.65 * uOvercast);
+    env += mix(uSunColor, uSunsetGlow, uSunsetStr * 0.35) * sunGlint * 0.48;
     return env;
 }
 
@@ -115,7 +135,7 @@ void main() {
     vec3 nSample = texture2D(uNormalMap, vUV).xyz * 2.0 - 1.0;
     vec3 rao = texture2D(uRoughAoMap, vUV).rgb;
     float texRough = rao.r;
-    float texAo = mix(0.48, 1.0, rao.g);
+    float texAo = mix(0.50, 1.0, rao.g);
     float sheenMask = rao.b;
 
     vec3 N = normalize(vNormal);
@@ -142,40 +162,54 @@ void main() {
         specScale *= mix(1.0, 1.55, wet);
     }
 
-    float hemi = worldN.y * 0.5 + 0.5;
-    vec3 hemiAmbient = mix(uOceanDeep * 0.85, uAmbientColor * 1.42, hemi) * texAo;
+    vec2 nHoriz = vec2(worldN.x, worldN.z);
+    vec2 lHoriz = vec2(L.x, L.z);
+    float sunSideBounce = dot(nHoriz, lHoriz) / max(length(nHoriz) * length(lHoriz), 1e-4);
+    sunSideBounce = clamp(sunSideBounce * 0.5 + 0.5, 0.0, 1.0);
 
+    float downFacing = clamp(-worldN.y * 0.5 + 0.5, 0.0, 1.0);
+    vec3 waterBounce = uOceanDeep * (0.95 + 0.55 * (1.0 - uNight))
+        + uWaterGlint * (0.24 + 0.54 * sunSideBounce) * (0.16 + 0.84 * uSunsetStr) * (1.0 - 0.65 * uOvercast)
+        + uMoonColor * (0.28 + 0.25 * sunSideBounce) * uNight;
+    vec3 skySideCol = mix(uSkyHorizon * 0.72, uAmbientColor * 1.15, smoothstep(-0.05, 0.85, worldN.y));
+    skySideCol += uCloudWarm * 0.30 * uSunsetStr * (0.35 + 0.65 * sunSideBounce);
+    vec3 hemiAmbient = mix(skySideCol, waterBounce, downFacing * 0.65) * texAo;
+
+    float cloudAtten = 1.0 - 0.56 * uOvercast;
     float NdotL = max(dot(worldN, L), 0.0);
-    float wrapDiff = max(dot(worldN, L) * 0.72 + 0.28, 0.0);
-    float shininess = mix(170.0, 12.0, rough);
-    float specPow = safePow(max(dot(worldN, H), 0.0), shininess);
+    float wrapDiff = clamp((dot(worldN, L) + 0.32 + 0.32 * uOvercast) / (1.32 + 0.32 * uOvercast), 0.0, 1.0);
+    float sunKey = mix(NdotL, wrapDiff, 0.22 + 0.42 * uOvercast) * cloudAtten;
+    vec3 warmSunCol = mix(uSunColor, mix(uSunColor, uSunsetGlow * 1.40, 0.38), uSunsetStr);
+
+    float shininess = mix(165.0, 12.0, rough);
+    float specPow = safePow(max(dot(worldN, H), 0.0), shininess) * cloudAtten;
     vec3 specTint = uIsSail > 0.5
-        ? mix(albedo, vec3(0.92, 0.96, 1.0), 0.72)
+        ? mix(albedo, vec3(0.92, 0.96, 1.0), 0.68)
         : mix(vec3(1.0), albedo, uMetallic);
 
-    vec3 color = albedo * (hemiAmbient + uSunColor * NdotL * 0.95);
-    color += specTint * uSunColor * specPow * specScale * 0.75;
+    vec3 color = albedo * (hemiAmbient + warmSunCol * sunKey * 0.92);
+    color += specTint * warmSunCol * specPow * specScale * 0.72;
 
     vec3 Lm = normalize(uMoonDir);
     float mDiff = max(dot(worldN, Lm), 0.0);
     vec3 Hm = normalize(Lm + V);
-    float mSpec = safePow(max(dot(worldN, Hm), 0.0), shininess * 0.8);
-    color += albedo * uMoonColor * mDiff * 0.75 * texAo;
+    float mSpec = safePow(max(dot(worldN, Hm), 0.0), shininess * 0.8) * cloudAtten;
+    color += albedo * uMoonColor * mDiff * 0.82 * texAo;
     color += specTint * uMoonColor * mSpec * specScale * 0.45;
 
     vec3 R = reflect(-V, worldN);
     vec3 envCol = sampleProceduralIBL(R, L);
-    float NdotV = max(dot(worldN, V), 0.0);
+    float NdotV = clamp(dot(worldN, V), 0.0, 1.0);
     float fresnel = safePow(1.0 - NdotV, 3.8);
     float envWeight = (mix(0.06, 0.56, uMetallic) + fresnel * 0.34 + sheenMask * 0.16) * (1.0 - rough * 0.78) * texAo;
     color += mix(vec3(1.0), albedo, uMetallic * 0.8) * envCol * envWeight;
 
     if (uIsSail > 0.5) {
-        float backLight = safePow(max(dot(V, -L), 0.0), 2.2) * 0.46;
-        float silverThreadSheen = safePow(1.0 - NdotV, 2.0) * (0.20 + 0.18 * sheenMask);
-        color += albedo * uSunColor * backLight;
-        color += albedo * hemiAmbient * wrapDiff * 0.25;
-        color += vec3(0.90, 0.95, 1.0) * silverThreadSheen;
+        float backLight = safePow(max(dot(V, -L), 0.0), 2.0) * (0.34 + 0.36 * uSunsetStr) * cloudAtten;
+        float silverThreadSheen = safePow(1.0 - NdotV, 2.0) * (0.14 + 0.16 * sheenMask);
+        color += albedo * warmSunCol * backLight;
+        color += albedo * hemiAmbient * wrapDiff * 0.22;
+        color += mix(vec3(0.88, 0.94, 1.0), uCloudWarm, uSunsetStr * 0.55) * silverThreadSheen;
     }
 
     vec3 toSil = uSilmarilWorldPos - vWorldPos;
@@ -183,25 +217,36 @@ void main() {
     vec3 silDir = toSil / max(silDist, 0.001);
     float silAtten = 1.0 / (1.0 + 0.035 * silDist + 0.0035 * silDist * silDist);
     float silDiff = max(dot(worldN, silDir), uIsSail > 0.5 ? 0.36 : 0.14);
-    vec3 silLightCol = vec3(1.0, 0.97, 0.88) * uSilmarilGlow * 1.75;
+    vec3 silLightCol = vec3(1.0, 0.96, 0.86) * uSilmarilGlow * 1.65;
     vec3 silH = normalize(silDir + V);
     float silSpec = safePow(max(dot(worldN, silH), 0.0), shininess * 0.75);
     color += albedo * silLightCol * silDiff * silAtten * texAo;
-    color += specTint * silLightCol * silSpec * silAtten * specScale * 0.65;
+    color += specTint * silLightCol * silSpec * silAtten * specScale * 0.60;
 
-    color += mix(uSunColor, vec3(0.82, 0.92, 1.0), 0.55) * fresnel * (0.14 + 0.16 * uMetallic) * texAo;
+    vec3 rimCol = mix(warmSunCol, mix(vec3(0.75, 0.88, 1.0), uCloudWarm, uSunsetStr * 0.55), 0.55);
+    color += rimCol * fresnel * (0.11 + 0.15 * uMetallic) * texAo;
 
     if (uEmissiveBoost > 0.01) {
         float coreGlow = 0.75 + 0.25 * NdotV;
-        vec3 emCol = uEmissiveBoost > 2.5 ? vec3(1.0, 0.98, 0.92) : vec3(0.88, 0.95, 1.0);
-        color += emCol * uEmissiveBoost * (uEmissiveBoost > 2.5 ? (0.45 + 0.55 * uSilmarilGlow) : 1.0) * coreGlow;
+        float duskNightEmissive = mix(0.20, 1.0, clamp(uNight * 1.2 + uSunsetStr * 0.58 + uOvercast * 0.22, 0.0, 1.0));
+        vec3 emCol = uEmissiveBoost > 2.5 ? vec3(1.0, 0.97, 0.90) : vec3(0.92, 0.95, 0.98);
+        float emScale = uEmissiveBoost > 2.5 ? (0.38 + 0.62 * uSilmarilGlow) : duskNightEmissive;
+        color += emCol * uEmissiveBoost * emScale * coreGlow;
     }
 
     float dist = length(uCameraPos - vWorldPos);
-    float fogFactor = 1.0 - exp(-dist * (0.00055 + 0.0022 * uFogAmt));
+    float fogFactor = 1.0 - exp(-dist * (0.0007 + 0.014 * uFogAmt + 0.002 * uOvercast));
     color = mix(color, uFogColor, clamp(fogFactor, 0.0, 0.92));
 
-    color = color / (1.0 + color * 0.25);
+    color = filmicToneShip(color, uSunsetStr);
+    color = pow(max(color, vec3(1e-5)), vec3(1.0 / 2.2));
+    if (uVivid > 0.5) {
+        float vl = dot(color, vec3(0.299, 0.587, 0.114));
+        color = mix(vec3(vl), color, 1.20);
+        color = mix(color, color * color * (3.0 - 2.0 * color), 0.26);
+    } else {
+        color = mix(color, color * color * (3.0 - 2.0 * color), 0.18);
+    }
     gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }
 `;
@@ -347,6 +392,7 @@ export class VingilotRenderer {
       'uAlbedoMap', 'uNormalMap', 'uRoughAoMap',
       'uCameraPos', 'uSunDir', 'uSunColor', 'uMoonDir', 'uMoonColor',
       'uAmbientColor', 'uFogColor', 'uSkyZenith', 'uSkyHorizon', 'uOceanDeep',
+      'uSunsetGlow', 'uWaterGlint', 'uCloudWarm', 'uSunsetStr', 'uNight', 'uOvercast', 'uVivid',
       'uSilmarilWorldPos', 'uSilmarilGlow', 'uWaterlineY', 'uFogAmt',
       'uRoughness', 'uMetallic', 'uSpecular', 'uEmissiveBoost',
     ];
@@ -527,6 +573,7 @@ export class VingilotRenderer {
     wind: number;
     fog: number;
     ambientColor: [number, number, number];
+    colorProfile: ColorProfile;
     params: FrameParams;
   }): ShipRenderResult {
     const gl = this.gl;
@@ -630,38 +677,54 @@ export class VingilotRenderer {
     const nightF = params.night2;
     const nightTone = clamp(1.0 + params.nightShade * 0.78, 0.24, 1.85);
     const ml = params.moonL;
-    gl.uniform3f(
-      this.uLoc.uMoonColor,
-      (0.20 * ml + 0.04 * nightF) * nightTone,
-      (0.27 * ml + 0.06 * nightF) * nightTone,
-      (0.42 * ml + 0.12 * nightF) * nightTone,
-    );
-    gl.uniform3f(this.uLoc.uAmbientColor, ambientColor[0], ambientColor[1], ambientColor[2]);
-
     const spPal = params.sunsetPalette;
     const sunStr = params.sunsetStrength;
-    const horizonR = clamp(ambientColor[0] * 1.45 + spPal.horizonGlow[0] * sunStr * 0.65, 0.02, 1.0);
-    const horizonG = clamp(ambientColor[1] * 1.48 + spPal.horizonGlow[1] * sunStr * 0.55, 0.02, 1.0);
-    const horizonB = clamp(ambientColor[2] * 1.55 + spPal.horizonGlow[2] * sunStr * 0.45, 0.04, 1.0);
-    const zenithR = clamp(horizonR * 0.48 + spPal.zenithTint[0] * sunStr * 0.35, 0.01, 0.9);
-    const zenithG = clamp(horizonG * 0.56 + spPal.zenithTint[1] * sunStr * 0.35, 0.02, 0.95);
-    const zenithB = clamp(horizonB * 0.78 + spPal.zenithTint[2] * sunStr * 0.40, 0.05, 1.0);
+    const dayW = 1.0 - nightF;
+    const nightDim = dayW + nightF * nightTone;
 
-    const fogR = clamp(horizonR * (1 - 0.15 * nightF), 0.03, 0.95);
-    const fogG = clamp(horizonG * (1 - 0.15 * nightF), 0.04, 0.95);
-    const fogB = clamp(horizonB * (1 - 0.10 * nightF), 0.07, 0.98);
+    gl.uniform3f(
+      this.uLoc.uMoonColor,
+      (0.14 * ml + 0.014 * nightF) * nightTone,
+      (0.20 * ml + 0.022 * nightF) * nightTone,
+      (0.34 * ml + 0.048 * nightF) * nightTone,
+    );
+    gl.uniform3f(
+      this.uLoc.uAmbientColor,
+      ambientColor[0] * nightDim,
+      ambientColor[1] * nightDim,
+      ambientColor[2] * nightDim,
+    );
+
+    const horizonR = clamp((ambientColor[0] * 1.18 * nightDim) + spPal.horizonGlow[0] * sunStr * 0.58, 0.004, 1.8);
+    const horizonG = clamp((ambientColor[1] * 1.22 * nightDim) + spPal.horizonGlow[1] * sunStr * 0.48, 0.004, 1.8);
+    const horizonB = clamp((ambientColor[2] * 1.28 * nightDim) + spPal.horizonGlow[2] * sunStr * 0.40, 0.008, 1.8);
+    const zenithR = clamp(horizonR * 0.45 + spPal.zenithTint[0] * sunStr * 0.35, 0.003, 1.4);
+    const zenithG = clamp(horizonG * 0.55 + spPal.zenithTint[1] * sunStr * 0.35, 0.004, 1.4);
+    const zenithB = clamp(horizonB * 0.80 + spPal.zenithTint[2] * sunStr * 0.40, 0.010, 1.6);
+
+    const fogScale = (1.0 + opts.fog * 0.42) * (1.0 - 0.30 * nightF);
+    const fogR = clamp(horizonR * fogScale, 0.004, 1.8);
+    const fogG = clamp(horizonG * fogScale, 0.005, 1.8);
+    const fogB = clamp(horizonB * fogScale, 0.010, 1.9);
 
     gl.uniform3f(this.uLoc.uFogColor, fogR, fogG, fogB);
     gl.uniform3f(this.uLoc.uSkyZenith, zenithR, zenithG, zenithB);
     gl.uniform3f(this.uLoc.uSkyHorizon, horizonR, horizonG, horizonB);
     gl.uniform3f(
       this.uLoc.uOceanDeep,
-      0.025 + 0.04 * (1 - nightF),
-      0.075 + 0.09 * (1 - nightF),
-      0.145 + 0.13 * (1 - nightF),
+      0.002 * nightTone + 0.020 * dayW,
+      0.0045 * nightTone + 0.058 * dayW,
+      0.011 * nightTone + 0.115 * dayW,
     );
+    gl.uniform3f(this.uLoc.uSunsetGlow, spPal.horizonGlow[0], spPal.horizonGlow[1], spPal.horizonGlow[2]);
+    gl.uniform3f(this.uLoc.uWaterGlint, spPal.waterGlint[0], spPal.waterGlint[1], spPal.waterGlint[2]);
+    gl.uniform3f(this.uLoc.uCloudWarm, spPal.cloudWarm[0], spPal.cloudWarm[1], spPal.cloudWarm[2]);
+    gl.uniform1f(this.uLoc.uSunsetStr, sunStr);
+    gl.uniform1f(this.uLoc.uNight, nightF);
+    gl.uniform1f(this.uLoc.uOvercast, params.over);
+    gl.uniform1f(this.uLoc.uVivid, opts.colorProfile === 'vivid' ? 1 : 0);
     gl.uniform3f(this.uLoc.uSilmarilWorldPos, silWX, silWY, silWZ);
-    gl.uniform1f(this.uLoc.uSilmarilGlow, clamp(0.55 + 0.95 * nightF, 0.55, 1.5));
+    gl.uniform1f(this.uLoc.uSilmarilGlow, clamp(0.22 + 1.18 * nightF + 0.40 * sunStr, 0.22, 1.55));
     gl.uniform1f(this.uLoc.uWaterlineY, waterlineY);
     gl.uniform1f(this.uLoc.uFogAmt, opts.fog);
 

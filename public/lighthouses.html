@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>20 маяков: фотореалистичный рендер для программы — Море и небо</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: #050d1a;
+        color: #e2e8f0;
+        padding: 20px 14px 76px;
+      }
+      .wrap {
+        max-width: 1260px;
+        margin: 0 auto;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        margin-bottom: 18px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      }
+      h1 {
+        margin: 0;
+        font-size: 21px;
+        color: #fff;
+      }
+      p.sub {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: #94a3b8;
+        max-width: 720px;
+      }
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+      .pill-group {
+        display: inline-flex;
+        padding: 3px;
+        border-radius: 11px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        gap: 3px;
+      }
+      .mode-btn,
+      .view-btn,
+      a.back {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 12px;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: #cbd5e1;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+        transition: 0.15s ease;
+      }
+      .mode-btn:hover,
+      .view-btn:hover {
+        background: rgba(255, 255, 255, 0.1);
+        color: #fff;
+      }
+      .mode-btn.active {
+        background: #fbbf24;
+        color: #0f172a;
+      }
+      .view-btn.active {
+        background: #38bdf8;
+        color: #082032;
+      }
+      a.back {
+        border-color: rgba(56, 189, 248, 0.4);
+        background: rgba(56, 189, 248, 0.14);
+        color: #bae6fd;
+        padding: 8px 14px;
+        border-radius: 10px;
+      }
+      a.back:hover {
+        background: rgba(56, 189, 248, 0.24);
+      }
+      .group-title {
+        margin: 26px 0 12px;
+        font-size: 17px;
+        font-weight: 700;
+        color: #fcd34d;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .group-title span.tag {
+        font-size: 11px;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: rgba(251, 191, 36, 0.16);
+        color: #fde68a;
+        border: 1px solid rgba(251, 191, 36, 0.35);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(305px, 1fr));
+        gap: 15px;
+      }
+      .card {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        border-radius: 18px;
+        background: #0b182b;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        overflow: hidden;
+        transition: border-color 0.15s ease;
+        cursor: pointer;
+      }
+      .card:hover {
+        border-color: rgba(125, 211, 252, 0.5);
+      }
+      .card.selected {
+        border-color: #fbbf24;
+        box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.5), 0 12px 30px rgba(251, 191, 36, 0.14);
+      }
+      .canvas-wrap {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 10;
+        background: #071324;
+      }
+      canvas.preview {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .num-badge {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        padding: 3px 9px;
+        border-radius: 8px;
+        background: rgba(5, 13, 26, 0.85);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        color: #fff;
+        font-size: 12px;
+        font-weight: 800;
+        backdrop-filter: blur(4px);
+      }
+      .pick-badge {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        padding: 3px 9px;
+        border-radius: 8px;
+        background: rgba(5, 13, 26, 0.78);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        color: #cbd5e1;
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .card.selected .pick-badge {
+        background: #fbbf24;
+        border-color: #fbbf24;
+        color: #0f172a;
+      }
+      .card-body {
+        padding: 12px 14px 14px;
+      }
+      .card-title {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 700;
+        color: #fff;
+      }
+      .card-desc {
+        margin: 4px 0 0;
+        font-size: 12px;
+        line-height: 1.42;
+        color: #94a3b8;
+      }
+      .sheets-section {
+        margin-top: 38px;
+        padding-top: 22px;
+        border-top: 1px solid rgba(255, 255, 255, 0.14);
+      }
+      .sheet-box {
+        margin-bottom: 20px;
+        background: #0b182b;
+        border: 1px solid rgba(255, 255, 255, 0.13);
+        border-radius: 18px;
+        padding: 14px;
+      }
+      .sheet-box h3 {
+        margin: 0 0 10px;
+        font-size: 14px;
+        color: #e2e8f0;
+      }
+      .sheet-box img {
+        width: 100%;
+        border-radius: 10px;
+        display: block;
+      }
+      .selection-bar {
+        position: fixed;
+        left: 50%;
+        bottom: 14px;
+        transform: translateX(-50%);
+        z-index: 30;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        max-width: calc(100vw - 24px);
+        padding: 10px 16px;
+        border-radius: 16px;
+        background: rgba(8, 20, 38, 0.94);
+        border: 1px solid rgba(251, 191, 36, 0.5);
+        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+        backdrop-filter: blur(12px);
+        font-size: 13px;
+      }
+      .selection-bar strong {
+        color: #fde68a;
+      }
+      .copy-btn {
+        border: 0;
+        border-radius: 9px;
+        background: #fbbf24;
+        color: #0f172a;
+        padding: 6px 12px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .gl-fallback {
+        padding: 12px;
+        border-radius: 12px;
+        background: rgba(239, 68, 68, 0.15);
+        border: 1px solid rgba(239, 68, 68, 0.45);
+        color: #fecaca;
+        font-size: 13px;
+        margin-bottom: 14px;
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div>
+          <h1>20 маяков — фотореалистичный рендер в программе</h1>
+          <p class="sub">
+            Реалистичные модели с фактурой старинного камня, дёрном на скалах, крыльцами и домиками смотрителей прямо внутри шейдера моря, отражений, тумана и прожекторов. Нажимайте на карточки, чтобы выбрать номера.
+          </p>
+        </div>
+        <div class="toolbar">
+          <div class="pill-group" aria-label="Время суток">
+            <button type="button" class="mode-btn" data-tod="day">День</button>
+            <button type="button" class="mode-btn active" data-tod="sunset">Закат</button>
+            <button type="button" class="mode-btn" data-tod="night">Ночь</button>
+          </div>
+          <div class="pill-group" aria-label="Масштаб кадра">
+            <button type="button" class="view-btn active" data-frame="closeup">Крупно</button>
+            <button type="button" class="view-btn" data-frame="wallpaper">В кадре обоев</button>
+          </div>
+          <a class="back" href="/">← В программу</a>
+        </div>
+      </header>
+
+      <div id="gl-error" class="gl-fallback"></div>
+      <div id="catalog-root"></div>
+
+      <section class="sheets-section">
+        <div class="group-title">
+          <span>Исходные концепт-листы</span>
+          <span class="tag">Для сравнения рядом</span>
+        </div>
+        <div class="sheet-box">
+          <h3>#1–#5 · Известные маяки планеты (часть 1)</h3>
+          <img src="/lighthouses/famous_1_5.jpg" alt="Известные маяки 1–5" />
+        </div>
+        <div class="sheet-box">
+          <h3>#6–#10 · Известные маяки планеты (часть 2)</h3>
+          <img src="/lighthouses/famous_6_10.jpg" alt="Известные маяки 6–10" />
+        </div>
+        <div class="sheet-box">
+          <h3>#11–#15 · Фэнтези-маяки</h3>
+          <img src="/lighthouses/fantasy_11_15.jpg" alt="Фэнтези-маяки 11–15" />
+        </div>
+        <div class="sheet-box">
+          <h3>#16–#20 · Старые средневековые маяки</h3>
+          <img src="/lighthouses/medieval_16_20.jpg" alt="Средневековые маяки 16–20" />
+        </div>
+      </section>
+    </div>
+
+    <div class="selection-bar" id="selection-bar" style="display: none">
+      <span>Выбрано: <strong id="selected-list">—</strong></span>
+      <button type="button" class="copy-btn" id="copy-btn">Скопировать номера</button>
+    </div>
+
+    <script>
+      const GROUPS = [
+        {
+          title: '10 самых известных маяков планеты',
+          tag: 'Фотореализм · для программы',
+          items: [
+            { id: 1, name: 'Маяк Пеггис-Пойнт (Канада)', desc: 'Гранёная белая восьмигранная башня со ставнями, красным фонарём и пристройкой на гладких трещиноватых гранитных валунах.' },
+            { id: 2, name: 'Маяк Ла-Жюмьен (Франция)', desc: 'Мощная восьмигранная башня из тёсаного камня с арочным молом и пенным прибоем на тёмных штормовых скалах.' },
+            { id: 3, name: 'Маяк Портленд-Хед (США)', desc: 'Двухэтажный белый дом смотрителя с красной черепицей, мансардой, крыльцом, трубами и белой башней на мшистом утёсе.' },
+            { id: 4, name: 'Маяк Башня Геркулеса (Испания)', desc: 'Монументальный древнеримский каменный обелиск со спиральными диагональными рёбрами, бастионом и шпилем.' },
+            { id: 5, name: 'Маяк Линдеснес (Норвегия)', desc: 'Белый каменный цоколь со ступенями и высокий ажурный ярко-красный фонарный верх с двойным балконом.' },
+            { id: 6, name: 'Маяк Пиджен-Пойнт (США)', desc: 'Высокая стройная белая башня с чёрными кронштейнами галереи, флюгером и домиком смотрителя у подножия.' },
+            { id: 7, name: 'Маяк Рубьерг-Кнуде (Дания)', desc: 'Выветренная белая квадратная башня с карнизом и чёрным куполом на крутом гребне золотистого песчаного обрыва.' },
+            { id: 8, name: 'Маяк Эддистоун (Великобритания)', desc: 'Вогнутая красно-белая полосатая башня «ствол дуба» на ступенчатом гранитном барабане среди рифовых скал.' },
+            { id: 9, name: 'Маяк Пети-Мину (Франция)', desc: 'Каменная башня и пристройка на морской скале с изогнутым каменным арочным виадуком.' },
+            { id: 10, name: 'Маяк Фанади-Хед (Ирландия)', desc: 'Комплекс белых домиков смотрителя за изогнутой каменной оградой, две трубы и стройная белая башня с куполом.' },
+          ],
+        },
+        {
+          title: '5 придуманных фэнтези-маяков',
+          tag: 'Фэнтези · фотореализм',
+          items: [
+            { id: 11, name: 'Маяк «Серебряный Шпиль Эльфов»', desc: 'Беломраморная башня со спиральным рельефом, стрельчатыми арками и парящим бирюзово-золотым кристаллом.' },
+            { id: 12, name: 'Маяк «Небесная Астролябия»', desc: 'Состаренная бирюзово-бронзовая башня с шестернями, парусным крылом и большой золотой сферой-линзой.' },
+            { id: 13, name: 'Маяк «Цитадель Драконьего Огня»', desc: 'Чёрная скально-обсидиановая твердыня с шипованными медными поясами и рогатой жаровней синего пламени.' },
+            { id: 14, name: 'Маяк «Коралловый Дворец»', desc: 'Перламутровая спиральная башня-раковина с коралловыми ветвями и сияющей жемчужиной на вершине.' },
+            { id: 15, name: 'Маяк «Древо Туманов»', desc: 'Древнее переплетённое прибрежное дерево с корнями на валунах, витражами в стволе и изумрудной короной.' },
+          ],
+        },
+        {
+          title: '5 придуманных старых средневековых маяков',
+          tag: 'Средневековье · фотореализм',
+          items: [
+            { id: 16, name: 'Маяк «Башня Железной Корзины»', desc: 'Старинный булыжный донжон XIII века с зубцами и кованой подвесной корзиной-бразьером на кронштейне.' },
+            { id: 17, name: 'Маяк «Часовня Святого Климента»', desc: 'Каменная дозорная башня с деревянной беседкой-фонарём и пристроенной готической часовней с крестом.' },
+            { id: 18, name: 'Маяк «Норманнский Донжон»', desc: 'Квадратная башня с контрфорсами, наружной каменной лестницей, бойницами и кованой клеткой для огня.' },
+            { id: 19, name: 'Маяк «Ганзейский Соляной Столп»', desc: 'Восьмигранная известняковая башня с патинированным медным куполом и высоким журавлём с ведром для угля.' },
+            { id: 20, name: 'Маяк «Башня Монаха-Звездочёта»', desc: 'Древняя покосившаяся каменная башня с двумя деревянными навесными балконами и решёткой смоляного огня.' },
+          ],
+        },
+      ];
+
+      const params = new URLSearchParams(window.location.search);
+      const sheetFilter = params.get('sheet');
+      const SHEET_RANGES = {
+        '1_5': { min: 1, max: 5, title: '1–5 · Известные маяки планеты (фотореалистичный рендер для программы)' },
+        '6_10': { min: 6, max: 10, title: '6–10 · Известные маяки планеты (фотореалистичный рендер для программы)' },
+        '11_15': { min: 11, max: 15, title: '11–15 · Фэнтези-маяки (фотореалистичный рендер для программы)' },
+        '16_20': { min: 16, max: 20, title: '16–20 · Старые средневековые маяки (фотореалистичный рендер для программы)' },
+      };
+
+      const selectedIds = new Set();
+      let currentTod = 'sunset';
+      let currentFrame = 'closeup';
+      const canvasEntries = [];
+
+      const root = document.getElementById('catalog-root');
+      if (sheetFilter && SHEET_RANGES[sheetFilter]) {
+        const range = SHEET_RANGES[sheetFilter];
+        document.querySelector('header').style.display = 'none';
+        document.querySelector('.sheets-section').style.display = 'none';
+        document.body.style.padding = '16px';
+
+        const heading = document.createElement('div');
+        heading.className = 'group-title';
+        heading.style.marginTop = '4px';
+        heading.innerHTML = `<span>${range.title}</span><span class="tag">Закат · в движке</span>`;
+        root.appendChild(heading);
+
+        const grid = document.createElement('div');
+        grid.className = 'grid';
+        grid.style.gridTemplateColumns = 'repeat(3, 1fr)';
+
+        GROUPS.flatMap((g) => g.items)
+          .filter((item) => item.id >= range.min && item.id <= range.max)
+          .forEach((item) => {
+            const card = document.createElement('article');
+            card.className = 'card';
+            card.innerHTML = `
+              <div class="canvas-wrap">
+                <canvas class="preview" width="512" height="320"></canvas>
+                <span class="num-badge">#${item.id}</span>
+              </div>
+              <div class="card-body">
+                <h3 class="card-title">${item.name}</h3>
+                <p class="card-desc">${item.desc}</p>
+              </div>
+            `;
+            const canvas = card.querySelector('canvas.preview');
+            const ctx2d = canvas.getContext('2d');
+            canvasEntries.push({ id: item.id, canvas, ctx2d, visible: true, renderedOnce: false });
+            grid.appendChild(card);
+          });
+        root.appendChild(grid);
+      } else {
+        GROUPS.forEach((group) => {
+          const heading = document.createElement('div');
+          heading.className = 'group-title';
+          heading.innerHTML = `<span>${group.title}</span><span class="tag">${group.tag}</span>`;
+          root.appendChild(heading);
+
+          const grid = document.createElement('div');
+          grid.className = 'grid';
+
+          group.items.forEach((item) => {
+            const card = document.createElement('article');
+            card.className = 'card';
+            card.innerHTML = `
+              <div class="canvas-wrap">
+                <canvas class="preview" width="512" height="320"></canvas>
+                <span class="num-badge">#${item.id}</span>
+                <span class="pick-badge">Выбрать</span>
+              </div>
+              <div class="card-body">
+                <h3 class="card-title">${item.name}</h3>
+                <p class="card-desc">${item.desc}</p>
+              </div>
+            `;
+            card.addEventListener('click', () => {
+              if (selectedIds.has(item.id)) {
+                selectedIds.delete(item.id);
+                card.classList.remove('selected');
+                card.querySelector('.pick-badge').textContent = 'Выбрать';
+              } else {
+                selectedIds.add(item.id);
+                card.classList.add('selected');
+                card.querySelector('.pick-badge').textContent = 'Выбрано ✓';
+              }
+              updateSelectionBar();
+            });
+            const canvas = card.querySelector('canvas.preview');
+            const ctx2d = canvas.getContext('2d');
+            canvasEntries.push({ id: item.id, canvas, ctx2d, visible: false, renderedOnce: false });
+            grid.appendChild(card);
+          });
+
+          root.appendChild(grid);
+        });
+      }
+
+      function updateSelectionBar() {
+        const bar = document.getElementById('selection-bar');
+        const list = document.getElementById('selected-list');
+        const sorted = Array.from(selectedIds).sort((a, b) => a - b);
+        if (sorted.length === 0) {
+          bar.style.display = 'none';
+          return;
+        }
+        bar.style.display = 'flex';
+        list.textContent = sorted.join(', ');
+      }
+
+      document.getElementById('copy-btn').addEventListener('click', async () => {
+        const sorted = Array.from(selectedIds).sort((a, b) => a - b);
+        const text = `Выбираю маяки: ${sorted.join(', ')}`;
+        try {
+          await navigator.clipboard.writeText(text);
+          document.getElementById('copy-btn').textContent = 'Скопировано ✓';
+          setTimeout(() => {
+            document.getElementById('copy-btn').textContent = 'Скопировать номера';
+          }, 1800);
+        } catch {
+          document.getElementById('copy-btn').textContent = text;
+        }
+      });
+
+      document.querySelectorAll('.mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.mode-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          currentTod = btn.dataset.tod;
+          canvasEntries.forEach((e) => { e.renderedOnce = false; });
+        });
+      });
+
+      document.querySelectorAll('.view-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.view-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          currentFrame = btn.dataset.frame;
+          canvasEntries.forEach((e) => { e.renderedOnce = false; });
+        });
+      });
+
+      // =========================================================================
+      // Photorealistic 512x512 RGBA + Emission Sprite Loader & WebGL Ocean Engine
+      // =========================================================================
+      const TEX_SIZE = 512;
+      const LANTERN_CENTERS = {
+        1: [264, 86], 2: [248, 82], 3: [342, 64], 4: [272, 84], 5: [256, 98],
+        6: [242, 82], 7: [256, 84], 8: [256, 84], 9: [238, 68], 10: [244, 78],
+        11: [256, 98], 12: [274, 98], 13: [256, 68], 14: [260, 94], 15: [260, 84],
+        16: [330, 168], 17: [268, 96], 18: [258, 62], 19: [276, 140], 20: [264, 60],
+      };
+
+      const offscreen = document.createElement('canvas');
+      offscreen.width = 512;
+      offscreen.height = 320;
+      const gl = offscreen.getContext('webgl', { preserveDrawingBuffer: true, antialias: false });
+
+      const VS = `
+        attribute vec2 a;
+        void main() { gl_Position = vec4(a, 0.0, 1.0); }
+      `;
+
+      const FS = `
+        precision highp float;
+        uniform vec2 uRes;
+        uniform vec2 uLanternOff;
+        uniform float uTime, uStyle, uTod, uFrameMode, uHasTex;
+        uniform sampler2D uAlb, uEmit;
+
+        float safePow(float x, float p) { return pow(max(x, 1e-5), p); }
+        float safeAtan(float y, float x) { return atan(y, abs(x) < 1e-5 ? (x < 0.0 ? -1e-5 : 1e-5) : x); }
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+        float fbm(vec2 p) {
+          float s = 0.0, a = 0.5;
+          for (int i = 0; i < 4; i++) {
+            s += a * noise(p);
+            p = mat2(1.6, 1.2, -1.2, 1.6) * p;
+            a *= 0.5;
+          }
+          return s;
+        }
+
+        vec3 sunDir() {
+          if (uTod < 0.5) return normalize(vec3(-0.34, 0.42, 0.84));
+          if (uTod < 1.5) return normalize(vec3(-0.32, 0.055, 0.945));
+          return normalize(vec3(-0.25, -0.20, 0.94));
+        }
+
+        vec3 skyAt(vec3 rd) {
+          float h = clamp(rd.y, 0.0, 1.0);
+          vec3 sd = sunDir();
+          float sc = max(dot(rd, sd), 0.0);
+          vec3 col;
+          if (uTod < 0.5) {
+            col = mix(vec3(0.30, 0.56, 0.88), vec3(0.04, 0.20, 0.58), smoothstep(0.0, 0.42, h));
+            col += vec3(1.0, 0.92, 0.72) * safePow(sc, 64.0) * 0.48;
+          } else if (uTod < 1.5) {
+            vec3 hz = vec3(0.95, 0.34, 0.08);
+            vec3 mid = vec3(0.24, 0.10, 0.22);
+            vec3 zen = vec3(0.025, 0.055, 0.17);
+            col = mix(hz, mid, smoothstep(0.0, 0.11, h));
+            col = mix(col, zen, smoothstep(0.09, 0.36, h));
+            col += vec3(1.0, 0.48, 0.14) * safePow(sc, 10.0) * 0.65;
+            float sunDisk = smoothstep(0.9986, 0.9994, dot(rd, sd));
+            col += vec3(1.4, 0.95, 0.45) * sunDisk * 1.8;
+          } else {
+            col = mix(vec3(0.015, 0.036, 0.09), vec3(0.004, 0.010, 0.032), smoothstep(0.0, 0.34, h));
+            float st = step(0.992, hash(floor(rd.xy / max(rd.z, 0.2) * 180.0))) * smoothstep(0.03, 0.18, h);
+            col += vec3(0.85, 0.92, 1.0) * st * 0.85;
+            vec3 md = normalize(vec3(-0.28, 0.14, 0.95));
+            float mc = dot(rd, md);
+            col += vec3(0.95, 0.97, 1.0) * smoothstep(0.9988, 0.9994, mc) * 1.4;
+            col += vec3(0.16, 0.28, 0.50) * safePow(max(mc, 0.0), 32.0) * 0.35;
+          }
+          if (rd.y > 0.008) {
+            vec2 cp = rd.xz / (rd.y + 0.18) * 0.65 + vec2(uTime * 0.008, 0.0);
+            float cl = smoothstep(0.46, 0.78, fbm(cp * 1.6)) * smoothstep(0.0, 0.07, rd.y);
+            vec3 cCol = uTod < 0.5
+              ? vec3(0.92, 0.96, 1.0)
+              : (uTod < 1.5 ? mix(vec3(0.18, 0.09, 0.16), vec3(1.0, 0.52, 0.18), safePow(sc, 1.8)) : vec3(0.03, 0.055, 0.11));
+            col = mix(col, cCol, cl * 0.62);
+          }
+          return col;
+        }
+
+        vec4 sampleLighthouse(vec3 rd, out vec3 glow) {
+          glow = vec3(0.0);
+          if (uHasTex < 0.5) return vec4(0.0);
+
+          float ax = safeAtan(rd.x, rd.z);
+          float ay = asin(clamp(rd.y, -1.0, 1.0));
+          float lhAz = uFrameMode > 0.5 ? 0.115 : 0.0;
+          float spanX = uFrameMode > 0.5 ? 0.178 : 0.235;
+          float spanY = uFrameMode > 0.5 ? 0.178 : 0.235;
+          float baseAy = uFrameMode > 0.5 ? -0.022 : -0.028;
+
+          float HY_V = 468.0 / 512.0;
+          float u = (ax - lhAz) / spanX + 0.5;
+          float v = HY_V - (ay - baseAy) / spanY;
+
+          float S = floor(uStyle + 0.5);
+          float lanternAy = baseAy + spanY * (HY_V - uLanternOff.y);
+          float lanOffX = spanX * uLanternOff.x;
+          float ux = ax - (lhAz + lanOffX);
+          float dy = ay - lanternAy;
+
+          vec3 col = vec3(0.0);
+          float al = 0.0;
+          if (u > 0.0 && u < 1.0 && v > 0.0 && v < 1.0) {
+            vec4 tex = texture2D(uAlb, vec2(u, v));
+            vec3 emitSrgb = texture2D(uEmit, vec2(u, v)).rgb;
+            vec3 albLin = pow(max(tex.rgb, vec3(1e-5)), vec3(2.2));
+            vec3 emitLin = pow(max(emitSrgb, vec3(1e-5)), vec3(2.2));
+
+            // Directional sunset/day/night illumination matching sun on left
+            float sideShade = clamp(0.96 - (u - 0.5) * 0.65, 0.58, 1.24);
+            vec3 litTint = uTod < 0.5
+              ? vec3(1.06, 1.03, 0.96) * sideShade
+              : (uTod < 1.5 ? vec3(0.95, 0.58, 0.38) * sideShade : vec3(0.075, 0.115, 0.22));
+            float emitStr = uTod < 0.5 ? 0.06 : (uTod < 1.5 ? 1.85 : 3.0);
+
+            vec3 hzCol = skyAt(normalize(vec3(rd.x, 0.012, max(abs(rd.z), 0.1))));
+            float hazeMix = uTod < 0.5 ? 0.04 : (uTod < 1.5 ? 0.08 : 0.05);
+            col = mix(albLin * litTint, hzCol, hazeMix) + emitLin * emitStr;
+            al = tex.a;
+
+            // Warm interior glass lens core behind transparent lantern mullions at sunset/night
+            if (abs(S - 11.0) > 0.2 && abs(S - 13.0) > 0.2 && S < 19.5 && abs(S - 16.0) > 0.2 && abs(S - 18.0) > 0.2) {
+              float lanMask = exp(-(ux * ux / (0.0085 * 0.0085) + dy * dy / (0.0095 * 0.0095)));
+              float glassBlend = (1.0 - al) * lanMask * (uTod < 0.5 ? 0.08 : (uTod < 1.5 ? 0.85 : 0.95));
+              vec3 glassCore = abs(S - 15.0) < 0.2 ? vec3(0.3, 1.0, 0.55) : vec3(1.0, 0.72, 0.28);
+              col = mix(col, glassCore * (uTod < 0.5 ? 0.6 : 1.9), glassBlend);
+              al = max(al, glassBlend);
+            }
+
+            glow += emitLin * (uTod < 0.5 ? 0.0 : (uTod < 1.5 ? 0.42 : 0.82));
+          }
+
+          float beamStr = uTod < 0.5 ? 0.04 : (uTod < 1.5 ? 0.68 : 1.30);
+          if (abs(S - 13.0) < 0.2 || abs(S - 16.0) < 0.2 || abs(S - 18.0) < 0.2 || abs(S - 20.0) < 0.2) {
+            vec3 fCol = abs(S - 13.0) < 0.2 ? vec3(0.14, 0.55, 1.0) : vec3(1.0, 0.48, 0.12);
+            float flick = 0.85 + 0.22 * sin(uTime * 6.5 + S);
+            glow += fCol * exp(-(ux * ux + dy * dy) / (0.017 * 0.017)) * beamStr * 1.15 * flick;
+          } else {
+            float bPhase = uTime * 0.75 + S * 0.9;
+            float d = cos(bPhase), sn = sin(bPhase);
+            float along = ux / (d * 0.78 + (d < 0.0 ? -0.03 : 0.03));
+            float vis = smoothstep(-0.35, 0.25, sn) * step(0.0, along) * step(along, 1.15);
+            float wd = 0.0042 + 0.0125 * along * along;
+            float dyW = dy / wd;
+            vec3 beamCol = abs(S - 11.0) < 0.2
+              ? vec3(0.25, 0.90, 1.0)
+              : (abs(S - 15.0) < 0.2 ? vec3(0.25, 0.96, 0.45) : (abs(S - 14.0) < 0.2 ? vec3(1.0, 0.58, 0.86) : vec3(1.0, 0.76, 0.36)));
+            glow += beamCol * vis * exp(-(dyW * dyW)) * (1.0 - along * 0.75) * beamStr * 0.95;
+            glow += beamCol * exp(-(ux * ux + dy * dy) / (0.012 * 0.012)) * (0.20 + beamStr * 0.85);
+          }
+
+          return vec4(col, al);
+        }
+
+        void main() {
+          vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / max(uRes.y, 2.0);
+          float camShiftY = uFrameMode > 0.5 ? 0.045 : 0.055;
+          float fovScale = uFrameMode > 0.5 ? 0.34 : 0.30;
+          vec3 rd = normalize(vec3(uv.x * fovScale, uv.y * fovScale + camShiftY, 1.0));
+
+          vec3 c;
+          if (rd.y >= 0.0) {
+            c = skyAt(rd);
+          } else {
+            float t = clamp(4.5 / max(-rd.y, 0.003), 0.0, 1200.0);
+            vec2 p = rd.xz * t;
+            float w = sin(p.x * 0.45 + uTime * 1.4) * 0.014 + cos(p.y * 0.32 - uTime * 1.1) * 0.011;
+            vec2 dn = (vec2(noise(p * 0.30 + uTime * 0.25), noise(p * 0.46 - uTime * 0.2)) - 0.5) * 0.075;
+            vec3 n = normalize(vec3(dn.x, 1.0, dn.y + w));
+            vec3 rr = reflect(rd, n);
+            rr.y = abs(rr.y);
+            float F = 0.04 + 0.88 * safePow(1.0 - max(dot(n, -rd), 0.0), 4.0);
+            vec3 refl = skyAt(rr);
+            vec3 g2;
+            vec4 ob2 = sampleLighthouse(rr, g2);
+            refl = mix(refl, ob2.rgb, ob2.a) + g2 * 0.68;
+            vec3 body = uTod < 0.5 ? vec3(0.012, 0.085, 0.16) : (uTod < 1.5 ? vec3(0.018, 0.036, 0.072) : vec3(0.004, 0.010, 0.025));
+            c = mix(body, refl, F);
+            vec3 ld = uTod < 1.5 ? sunDir() : normalize(vec3(-0.28, 0.14, 0.95));
+            float sp = max(dot(rr, ld), 0.0);
+            vec3 spCol = uTod < 0.5 ? vec3(1.0, 0.95, 0.84) : (uTod < 1.5 ? vec3(1.0, 0.52, 0.16) : vec3(0.76, 0.88, 1.0));
+            c += spCol * (safePow(sp, 180.0) * 1.6 + safePow(sp, 28.0) * 0.34) * (uTod < 0.5 ? 0.55 : 1.0);
+          }
+
+          vec3 g1;
+          vec4 ob = sampleLighthouse(rd, g1);
+          c = mix(c, ob.rgb, ob.a) + g1;
+          c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
+          c = pow(max(c, vec3(1e-5)), vec3(1.0 / 2.2));
+          gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+        }
+      `;
+
+      const spriteTextures = new Map();
+
+      function loadImage(src) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = reject;
+          img.src = src;
+        });
+      }
+
+      if (!gl) {
+        const err = document.getElementById('gl-error');
+        err.style.display = 'block';
+        err.textContent = 'WebGL недоступен в этом браузере — проверьте концепт-листы ниже.';
+      } else {
+        function compile(type, src) {
+          const sh = gl.createShader(type);
+          gl.shaderSource(sh, src);
+          gl.compileShader(sh);
+          if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+            throw new Error(gl.getShaderInfoLog(sh));
+          }
+          return sh;
+        }
+        function uploadImageTexture(unit, img) {
+          const tex = gl.createTexture();
+          gl.activeTexture(unit);
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          return tex;
+        }
+
+        try {
+          const prog = gl.createProgram();
+          gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+          gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+          gl.bindAttribLocation(prog, 0, 'a');
+          gl.linkProgram(prog);
+          if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+            throw new Error(gl.getProgramInfoLog(prog));
+          }
+          gl.useProgram(prog);
+          const vbo = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+          gl.enableVertexAttribArray(0);
+          gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+          const uRes = gl.getUniformLocation(prog, 'uRes');
+          const uLanternOff = gl.getUniformLocation(prog, 'uLanternOff');
+          const uTime = gl.getUniformLocation(prog, 'uTime');
+          const uStyle = gl.getUniformLocation(prog, 'uStyle');
+          const uTod = gl.getUniformLocation(prog, 'uTod');
+          const uFrameMode = gl.getUniformLocation(prog, 'uFrameMode');
+          const uHasTex = gl.getUniformLocation(prog, 'uHasTex');
+          const uAlb = gl.getUniformLocation(prog, 'uAlb');
+          const uEmit = gl.getUniformLocation(prog, 'uEmit');
+
+          gl.uniform1i(uAlb, 0);
+          gl.uniform1i(uEmit, 1);
+
+          function ensureSprite(id) {
+            if (spriteTextures.has(id)) return spriteTextures.get(id);
+            const record = { ready: false, albTex: null, emTex: null };
+            spriteTextures.set(id, record);
+            const pad = String(id).padStart(2, '0');
+            Promise.all([
+              loadImage(`/lighthouses/sprites/lh_${pad}.png`),
+              loadImage(`/lighthouses/sprites/lh_${pad}_em.png`),
+            ]).then(([albImg, emImg]) => {
+              record.albTex = uploadImageTexture(gl.TEXTURE0, albImg);
+              record.emTex = uploadImageTexture(gl.TEXTURE1, emImg);
+              record.ready = true;
+              const entry = canvasEntries.find((c) => c.id === id);
+              if (entry) {
+                entry.renderedOnce = false;
+                drawEntry(entry, 1.5);
+              }
+            }).catch(() => {});
+            return record;
+          }
+
+          const io = new IntersectionObserver((entries) => {
+            entries.forEach((ent) => {
+              const target = canvasEntries.find((c) => c.canvas === ent.target);
+              if (target) target.visible = ent.isIntersecting;
+            });
+          }, { threshold: 0.05 });
+
+          canvasEntries.forEach((entry) => {
+            io.observe(entry.canvas);
+            ensureSprite(entry.id);
+          });
+
+          function drawEntry(entry, tSec) {
+            const rec = ensureSprite(entry.id);
+            if (rec.ready) {
+              gl.activeTexture(gl.TEXTURE0);
+              gl.bindTexture(gl.TEXTURE_2D, rec.albTex);
+              gl.activeTexture(gl.TEXTURE1);
+              gl.bindTexture(gl.TEXTURE_2D, rec.emTex);
+            }
+            const todVal = currentTod === 'day' ? 0.0 : (currentTod === 'sunset' ? 1.0 : 2.0);
+            const fmVal = currentFrame === 'wallpaper' ? 1.0 : 0.0;
+            const [lx, ly] = LANTERN_CENTERS[entry.id] || [256, 90];
+            gl.viewport(0, 0, offscreen.width, offscreen.height);
+            gl.uniform2f(uRes, offscreen.width, offscreen.height);
+            gl.uniform2f(uLanternOff, (lx - 256) / TEX_SIZE, ly / TEX_SIZE);
+            gl.uniform1f(uTime, tSec);
+            gl.uniform1f(uStyle, entry.id);
+            gl.uniform1f(uTod, todVal);
+            gl.uniform1f(uFrameMode, fmVal);
+            gl.uniform1f(uHasTex, rec.ready ? 1.0 : 0.0);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            entry.ctx2d.drawImage(offscreen, 0, 0);
+            if (rec.ready) entry.renderedOnce = true;
+          }
+
+          let idx = 0;
+          function tick(now) {
+            const tSec = now * 0.001;
+            let drawn = 0;
+            for (let k = 0; k < canvasEntries.length && drawn < 4; k++) {
+              const entry = canvasEntries[(idx + k) % canvasEntries.length];
+              if (entry.visible || !entry.renderedOnce) {
+                drawEntry(entry, tSec);
+                drawn++;
+              }
+            }
+            idx = (idx + 4) % canvasEntries.length;
+            requestAnimationFrame(tick);
+          }
+          requestAnimationFrame(tick);
+        } catch (err) {
+          const el = document.getElementById('gl-error');
+          el.style.display = 'block';
+          el.textContent = 'Ошибка шейдера предпросмотра: ' + (err && err.message ? err.message : err);
+        }
+      }
+    </script>
+  </body>
+</html>

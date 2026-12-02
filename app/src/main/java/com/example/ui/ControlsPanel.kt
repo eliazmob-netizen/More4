@@ -173,6 +173,7 @@ fun ControlsPanel(
     onSunsetWaterPosChanged: (Double) -> Unit = {},
     onSelectMoonPathMode: (MoonPathMode) -> Unit = {},
     onMoonWaterPosChanged: (Double) -> Unit = {},
+    onPreviewMoon: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val s = uiState.seaState
@@ -676,7 +677,30 @@ fun ControlsPanel(
                         onClick = { onMoonWaterPosChanged(0.66) },
                         testTag = "moon_anchor_lighthouse",
                     )
+                    PresetChip(
+                        label = stringResource(R.string.toggle_scenic_moon),
+                        selected = s.scenicMoon,
+                        onClick = { onToggleScenicMoon(!s.scenicMoon) },
+                        testTag = "moon_toggle_scenic",
+                    )
+                    PresetChip(
+                        label = stringResource(R.string.action_preview_moon),
+                        selected = false,
+                        onClick = onPreviewMoon,
+                        testTag = "moon_preview_sky",
+                    )
                 }
+                val moonPct = (moonPos * 100f).roundToInt()
+                val moonHint = when {
+                    uiState.solarElevationDeg > 1.2 -> stringResource(R.string.moon_status_daylight)
+                    !s.scenicMoon || s.autoMode -> stringResource(R.string.moon_status_phase)
+                    else -> stringResource(R.string.moon_status_visible, moonPct)
+                }
+                Text(
+                    text = moonHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SeaFoamInk.copy(alpha = 0.78f),
+                )
             }
 
             HorizontalDivider(color = GlassBorder)

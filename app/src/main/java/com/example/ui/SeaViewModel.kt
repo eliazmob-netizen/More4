@@ -539,8 +539,8 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
         switchToManual()
         val s = _uiState.value.seaState
         val doy = AtmosphereMath.doyNow()
-        val targetCam = 263.0
-        val targetHour = AtmosphereMath.findTwilightSunsetMoonHour(s.lat, doy, targetCam - 6.0)
+        val targetCam = 260.5
+        val targetHour = AtmosphereMath.findTwilightSunsetMoonHour(s.lat, doy, targetCam - 4.5)
         val nextSunsetId = if (s.sunsetMode == SunsetMode.RANDOM) {
             SunsetPalettes.pickRandom(exclude = s.activeSunsetId)
         } else {
@@ -600,7 +600,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                     fastDay = false,
                     sunsetSymphony = false,
                     scenicMoon = true,
-                    cam = 263.0,
+                    cam = 260.5,
                     camPitch = 1.0,
                     cloud = 0.16,
                     cloudLow = 0.10,
@@ -641,7 +641,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                     fastDay = false,
                     sunsetSymphony = false,
                     scenicMoon = true,
-                    cam = 263.0,
+                    cam = 260.5,
                     camPitch = 1.0,
                     cloud = 0.68,
                     cloudLow = 0.55,
@@ -664,6 +664,57 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
         }
         pushStateToRenderer()
         persistCurrentState(immediate = true)
+        renderer.requestSpawnShip(_uiState.value.seaState.fastShip)
+    }
+
+    fun onPreviewMoon() {
+        switchToManual()
+        val s = _uiState.value.seaState
+        val doy = AtmosphereMath.doyNow()
+        val curEl = AtmosphereMath.solar(s.t, s.lat, doy).el * (180.0 / kotlin.math.PI)
+        val needTwilight = curEl > 0.2
+        val targetHour = if (needTwilight) {
+            AtmosphereMath.findTwilightSunsetMoonHour(s.lat, doy, 256.0)
+        } else {
+            s.t
+        }
+        val clearCloud = kotlin.math.min(s.cloud, 0.32)
+        val pct = (s.moonWaterPos * 100.0).toInt()
+        timeRevision++
+        renderer.yawD = 0.0
+        renderer.pitD = 1.0
+        _uiState.update {
+            it.copy(
+                seaState = it.seaState.copy(
+                    t = targetHour,
+                    doy = doy,
+                    realTime = false,
+                    fastDay = false,
+                    sunsetSymphony = false,
+                    scenicMoon = true,
+                    moonPathMode = MoonPathMode.ANCHORED,
+                    cam = 260.5,
+                    camPitch = 1.0,
+                    cloud = clearCloud,
+                    cloudLow = clearCloud * 0.72,
+                    cloudMid = clearCloud * 0.92,
+                    cloudHigh = clearCloud * 0.66,
+                    rain = 0.0,
+                    fog = 0.0,
+                    storm = 0.0,
+                    lhOn = true,
+                    shipOn = true,
+                ),
+                previewScreenIndex = null,
+                activeWeatherPreset = null,
+                activeTimePreset = null,
+                isRainbowActive = false,
+                statusMessage = appContext.getString(R.string.moon_status_visible, pct),
+            )
+        }
+        pushStateToRenderer()
+        persistCurrentState(immediate = true)
+        renderer.requestSpawnShip(_uiState.value.seaState.fastShip)
     }
 
     fun onToggleScenicMoon(enabled: Boolean) {
@@ -1143,6 +1194,9 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(seaState = it.seaState.copy(shipOn = enabled)) }
         pushStateToRenderer()
         persistCurrentState(immediate = true)
+        if (enabled) {
+            renderer.requestSpawnShip(_uiState.value.seaState.fastShip)
+        }
     }
 
     fun onToggleBirds(enabled: Boolean) {
@@ -1443,7 +1497,10 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
         timeRevision++
         _uiState.update {
             it.copy(
-                seaState = it.seaState.copy(moonPathMode = mode),
+                seaState = it.seaState.copy(
+                    moonPathMode = mode,
+                    scenicMoon = if (mode == MoonPathMode.ANCHORED) true else it.seaState.scenicMoon,
+                ),
                 statusMessage = if (mode == MoonPathMode.ANCHORED) {
                     val pct = (it.seaState.moonWaterPos * 100.0).toInt()
                     "Луна закреплена над водой ($pct%)"
@@ -1463,6 +1520,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 seaState = it.seaState.copy(
                     moonPathMode = MoonPathMode.ANCHORED,
+                    scenicMoon = true,
                     moonWaterPos = clamped,
                 ),
                 statusMessage = "Положение луны на воде: ${(clamped * 100.0).toInt()}%",
@@ -1538,6 +1596,9 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
             pushStateToRenderer()
             renderer.forceImmediateAtmosphereRefresh()
             persistCurrentState(immediate = true)
+            if (restored.shipOn) {
+                renderer.requestSpawnShip(restored.fastShip)
+            }
             viewModelScope.launch { prefsRepo.savePresetMeta(id, currentSlots) }
             return
         }
@@ -1626,6 +1687,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                 pushStateToRenderer()
                 renderer.forceImmediateAtmosphereRefresh()
                 persistCurrentState(immediate = true)
+                renderer.requestSpawnShip(_uiState.value.seaState.fastShip)
             }
             PresetId.CLEAR_NOON -> {
                 timeRevision++
@@ -1666,6 +1728,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                 pushStateToRenderer()
                 renderer.forceImmediateAtmosphereRefresh()
                 persistCurrentState(immediate = true)
+                renderer.requestSpawnShip(_uiState.value.seaState.fastShip)
             }
             PresetId.DAILY_SUNSET -> {
                 val nextId = SunsetPalettes.nextInOrder(s.activeSunsetId)

@@ -102,33 +102,36 @@ export function solarAdjusted(
   return { el: raw.el, az: raw.az + deltaAz };
 }
 
-function findAstronomicalMoonAnchorAz(lat: number, ph: number): number {
+function findAstronomicalMoonAnchorAz(lat: number, doy: number, ph: number): number {
   const la = lat * D;
   const dm = 5.0 * D;
-  let prevEl = -1.0;
-  let moonsetAz: number | null = null;
-  let bestHighEl = -Infinity;
-  let bestHighAz = 0.0;
+  let bestNightEl = -Infinity;
+  let bestNightAz = 0.0;
+  let bestAnyEl = -Infinity;
+  let bestAnyAz = 0.0;
   for (let h = 0.0; h <= 24.0001; h += 0.1) {
+    const sp = solar(h, lat, doy);
+    const sunElDeg = sp.el / D;
     const ha = (h - 12.0) * 15.0 * D - ph * 2.0 * Math.PI;
     const sE = Math.sin(la) * Math.sin(dm) + Math.cos(la) * Math.cos(dm) * Math.cos(ha);
     const el = Math.asin(clamp(sE, -1.0, 1.0));
     const az = Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(la) - Math.tan(dm) * Math.cos(la));
-    if (h > 0.0 && prevEl >= 0.0 && el < 0.0) {
-      moonsetAz = az;
+    if (sunElDeg < 4.0 && el > bestNightEl) {
+      bestNightEl = el;
+      bestNightAz = az;
     }
-    if (el > bestHighEl) {
-      bestHighEl = el;
-      bestHighAz = az;
+    if (el > bestAnyEl) {
+      bestAnyEl = el;
+      bestAnyAz = az;
     }
-    prevEl = el;
   }
-  return moonsetAz ?? bestHighAz;
+  return bestNightEl > -0.1 ? bestNightAz : bestAnyAz;
 }
 
 export function moonAdjusted(
   h: number,
   lat: number,
+  doy: number,
   nowMs: number,
   scenicMoon: boolean,
   autoMode: boolean,
@@ -138,8 +141,10 @@ export function moonAdjusted(
 ): { el: number; az: number; phase: number } {
   const targetMoonCompass = camDeg + (clamp(moonWaterPos, 0.0, 1.0) - 0.5) * 22.0;
   if (scenicMoon && !autoMode) {
-    const baseWorldAzDeg = moonPathMode === 'anchored' ? targetMoonCompass : 273.5;
-    const moonWorldAzDeg = baseWorldAzDeg + Math.sin((h - 23.0) * 0.25) * 1.6;
+    const moonWorldAzDeg =
+      moonPathMode === 'anchored'
+        ? targetMoonCompass
+        : 273.5 + Math.sin((h - 23.0) * 0.25) * 1.6;
     const moonAz = (moonWorldAzDeg - 180.0) * D;
     const moonEl = (11.2 + 1.8 * Math.cos((h - 22.0) * 0.35)) * D;
     return { el: moonEl, az: moonAz, phase: 0.62 };
@@ -154,7 +159,7 @@ export function moonAdjusted(
   if (moonPathMode !== 'anchored') {
     return { el: mEl, az: rawAz, phase: ph };
   }
-  const natAnchorAz = findAstronomicalMoonAnchorAz(lat, ph);
+  const natAnchorAz = findAstronomicalMoonAnchorAz(lat, doy, ph);
   const targetMoonAz = (targetMoonCompass - 180.0) * D;
   const deltaAz = wrapDeg((targetMoonAz - natAnchorAz) / D) * D;
   return { el: mEl, az: rawAz + deltaAz, phase: ph };
@@ -528,6 +533,7 @@ export function frameParams(
   const mp = moonAdjusted(
     simHours,
     s.lat,
+    s.doy,
     nowMs,
     s.scenicMoon,
     s.autoMode,
@@ -581,9 +587,9 @@ export function frameParams(
   const lhFixedB = ((((138 - camEff - 90 + 540) % 360) + 360) % 360 - 180) * D;
   const ship = ((((nowMs / 1000) * 0.25 - camEff + 540) % 360 + 360) % 360 - 180) * D;
 
-  // Moon fades in cleanly during late twilight & night (never a glaring white ball above the bright sunset sun)
+  // Moon fades in cleanly during late sunset/twilight & night
   const moonElevVis = clamp((moon[1] + 0.06) / 0.18, 0, 1);
-  const moonTwilight = clamp((-elDeg + 0.6) / 4.2, 0, 1);
+  const moonTwilight = clamp((-elDeg + 1.4) / 4.8, 0, 1);
   const moonLum = (0.04 + 1.38 * Math.max(night, moonTwilight * 0.58)) * moonTwilight * moonElevVis * (1 - 0.55 * s.rain);
 
   return {

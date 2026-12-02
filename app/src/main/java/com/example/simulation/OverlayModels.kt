@@ -333,10 +333,10 @@ class ShipState(
     companion object {
         fun spawn(near: Boolean, fast: Boolean, shipId: ShipId = ShipId.VINGILOT_LARGE, wind: Double = 0.22): ShipState {
             val dir = if (near) 1.0 else if (Random.nextDouble() < 0.5) -1.0 else 1.0
-            val x0 = if (near) -14.0 else -dir * (180.0 + Random.nextDouble() * 80.0)
-            val z0 = if (near) 86.0 else 220.0 + Random.nextDouble() * 100.0
-            val xt = if (near) 44.0 else dir * (40.0 + Random.nextDouble() * 65.0)
-            val zt = if (near) 58.0 else 74.0 + Random.nextDouble() * 55.0
+            val x0 = if (near) -14.0 else -dir * (48.0 + Random.nextDouble() * 26.0)
+            val z0 = if (near) 86.0 else 92.0 + Random.nextDouble() * 54.0
+            val xt = if (near) 44.0 else dir * (48.0 + Random.nextDouble() * 30.0)
+            val zt = if (near) 58.0 else 64.0 + Random.nextDouble() * 42.0
             return ShipState(
                 x = x0,
                 z = z0,
@@ -344,7 +344,7 @@ class ShipState(
                 shipId = shipId,
                 fast = fast,
                 oarDeploy = if (wind < 0.18) 1.0 else 0.0,
-                curve = if (near) -0.014 else dir * 0.015,
+                curve = if (near) -0.014 else dir * 0.014,
             )
         }
     }

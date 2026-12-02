@@ -394,7 +394,14 @@ export default function App() {
   const handleUpdateState = useCallback(
     (patch: Partial<SeaState>, bumpTime = false) => {
       if (patch.autoMode === false) stopAutoWeather();
-      setSeaState((prev) => ({ ...prev, ...patch }));
+      setSeaState((prev) => {
+        const nextPatch =
+          (patch.moonPathMode === 'anchored' || patch.moonWaterPos !== undefined) &&
+          patch.scenicMoon === undefined
+            ? { ...patch, scenicMoon: true }
+            : patch;
+        return { ...prev, ...nextPatch };
+      });
       if (bumpTime) setTimeRevision((r) => r + 1);
     },
     [stopAutoWeather],
@@ -501,8 +508,8 @@ export default function App() {
     setSeaState((prev) => {
       const nextId =
         prev.sunsetMode === 'random' ? pickRandomSunset(prev.activeSunsetId) : prev.activeSunsetId;
-      const targetCam = 263;
-      const targetHour = findTwilightSunsetMoonHour(prev.lat, prev.doy, targetCam - 6);
+      const targetCam = 260.5;
+      const targetHour = findTwilightSunsetMoonHour(prev.lat, prev.doy, targetCam - 4.5);
       return {
         ...prev,
         autoMode: false,
@@ -541,7 +548,7 @@ export default function App() {
       sunsetSymphony: false,
       scenicMoon: true,
       t: 23.4,
-      cam: 263,
+      cam: 260.5,
       camPitch: 1,
       cloud: 0.16,
       cloudLow: 0.1,
@@ -569,7 +576,7 @@ export default function App() {
       sunsetSymphony: false,
       scenicMoon: true,
       t: 23.4,
-      cam: 263,
+      cam: 260.5,
       camPitch: 1,
       cloud: 0.68,
       cloudLow: 0.55,
@@ -584,6 +591,42 @@ export default function App() {
       shipOn: true,
     }));
     setTimeRevision((r) => r + 1);
+    setSpawnShipRequest((s) => s + 1);
+  }, [stopAutoWeather]);
+
+  const handlePreviewMoon = useCallback(() => {
+    stopAutoWeather();
+    setSeaState((prev) => {
+      const doy = doyNow();
+      const curEl = solar(prev.t, prev.lat, doy).el * (180 / Math.PI);
+      const targetCam = 260.5;
+      const targetHour = curEl > 0.2 ? findTwilightSunsetMoonHour(prev.lat, doy, targetCam - 4.5) : prev.t;
+      const safeCloud = Math.min(prev.cloud, 0.32);
+      return {
+        ...prev,
+        autoMode: false,
+        realTime: false,
+        fastDay: false,
+        sunsetSymphony: false,
+        scenicMoon: true,
+        moonPathMode: 'anchored',
+        t: targetHour,
+        doy,
+        cam: targetCam,
+        camPitch: 1,
+        cloud: safeCloud,
+        cloudLow: safeCloud * 0.72,
+        cloudMid: safeCloud * 0.9,
+        cloudHigh: safeCloud * 0.7,
+        rain: 0,
+        fog: 0,
+        storm: 0,
+        lhOn: true,
+        shipOn: true,
+      };
+    });
+    setTimeRevision((r) => r + 1);
+    setSpawnShipRequest((s) => s + 1);
   }, [stopAutoWeather]);
 
   const handleSelectTimePreset = useCallback(
@@ -692,6 +735,9 @@ export default function App() {
           doy: doyNow(),
         }));
         setTimeRevision((r) => r + 1);
+        if (slot.snapshot.shipOn !== false) {
+          setSpawnShipRequest((s) => s + 1);
+        }
         setShowPresetsMenu(false);
         setIsControlsOpen(false);
         return;
@@ -759,6 +805,7 @@ export default function App() {
           doy,
         }));
         setTimeRevision((r) => r + 1);
+        setSpawnShipRequest((s) => s + 1);
         setShowPresetsMenu(false);
         setIsControlsOpen(false);
         return;
@@ -791,6 +838,7 @@ export default function App() {
           doy,
         }));
         setTimeRevision((r) => r + 1);
+        setSpawnShipRequest((s) => s + 1);
         setShowPresetsMenu(false);
         setIsControlsOpen(false);
         return;
@@ -1006,6 +1054,7 @@ export default function App() {
         onFrameSunsetMoon={handleFrameSunsetMoon}
         onFrameAugustNight={handleFrameAugustNight}
         onFrameCloudyNight={handleFrameCloudyNight}
+        onPreviewMoon={handlePreviewMoon}
         onSelectTimePreset={handleSelectTimePreset}
         onSelectWeatherPreset={handleSelectWeatherPreset}
         onSelectRainbow={handleSelectRainbow}

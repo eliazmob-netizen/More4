@@ -475,6 +475,7 @@ fun SeaScreen(
                 onSunsetWaterPosChanged = viewModel::onSunsetWaterPosChanged,
                 onSelectMoonPathMode = viewModel::onSelectMoonPathMode,
                 onMoonWaterPosChanged = viewModel::onMoonWaterPosChanged,
+                onPreviewMoon = viewModel::onPreviewMoon,
             )
         }
 

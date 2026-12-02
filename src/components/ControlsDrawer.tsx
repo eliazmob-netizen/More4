@@ -74,6 +74,7 @@ interface ControlsDrawerProps {
   onFrameSunsetMoon: () => void;
   onFrameAugustNight: () => void;
   onFrameCloudyNight: () => void;
+  onPreviewMoon: () => void;
   onSelectTimePreset: (preset: 'dawn' | 'noon' | 'sunset' | 'dusk' | 'night') => void;
   onSelectWeatherPreset: (preset: WeatherPreset) => void;
   onSelectRainbow: () => void;
@@ -146,6 +147,7 @@ export function ControlsDrawer({
   onFrameSunsetMoon,
   onFrameAugustNight,
   onFrameCloudyNight,
+  onPreviewMoon,
   onSelectTimePreset,
   onSelectWeatherPreset,
   onSelectRainbow,
@@ -608,7 +610,7 @@ export function ControlsDrawer({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onUpdateState({ moonPathMode: 'anchored' }, true)}
+                      onClick={() => onUpdateState({ moonPathMode: 'anchored', scenicMoon: true }, true)}
                       className={`rounded-lg px-3 py-2 text-xs font-semibold transition whitespace-nowrap ${
                         seaState.moonPathMode === 'anchored'
                           ? 'bg-sky-300 text-slate-950'
@@ -671,20 +673,49 @@ export function ControlsDrawer({
                         min={0}
                         max={1}
                         step={0.01}
-                        onChange={(v) => onUpdateState({ moonPathMode: 'anchored', moonWaterPos: v }, true)}
+                        onChange={(v) => onUpdateState({ moonPathMode: 'anchored', scenicMoon: true, moonWaterPos: v }, true)}
                       />
 
-                      <button
-                        type="button"
-                        onClick={() => onUpdateState({ moonPathMode: 'anchored', moonWaterPos: 0.66 }, true)}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap ${
-                          Math.abs(seaState.moonWaterPos - 0.66) < 0.03
-                            ? 'bg-sky-300 text-slate-950'
-                            : 'border border-white/12 bg-white/[0.05] text-slate-200 hover:bg-white/12'
-                        }`}
-                      >
-                        У маяка (3-я четверть · 66%)
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onUpdateState({ moonPathMode: 'anchored', scenicMoon: true, moonWaterPos: 0.66 }, true)}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap ${
+                            Math.abs(seaState.moonWaterPos - 0.66) < 0.03
+                              ? 'bg-sky-300 text-slate-950'
+                              : 'border border-white/12 bg-white/[0.05] text-slate-200 hover:bg-white/12'
+                          }`}
+                        >
+                          У маяка (3-я четверть · 66%)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onUpdateState({ scenicMoon: !seaState.scenicMoon }, true)}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap ${
+                            seaState.scenicMoon
+                              ? 'border border-sky-300/60 bg-sky-400/20 text-sky-100'
+                              : 'border border-white/12 bg-white/[0.05] text-slate-300 hover:bg-white/12'
+                          }`}
+                        >
+                          Луна в кадре
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onPreviewMoon}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300/50 bg-sky-400/15 px-3 py-1.5 text-xs font-semibold text-sky-100 transition hover:bg-sky-400/25 whitespace-nowrap"
+                        >
+                          <Moon className="h-3.5 w-3.5 shrink-0 text-sky-300" />
+                          <span>Показать луну на небе</span>
+                        </button>
+                      </div>
+
+                      <p className="text-[11px] leading-snug text-slate-300/80">
+                        {solarElDeg > 1.2
+                          ? 'Сейчас светло (день или высокий закат) — луна появится в сумерках/ночью или по кнопке «Показать луну на небе».'
+                          : !seaState.scenicMoon || seaState.autoMode
+                            ? 'Включён расчёт по реальной фазе: сегодня луна может быть ниже горизонта.'
+                            : `Луна на небе в положении ${Math.round(seaState.moonWaterPos * 100)}%.`}
+                      </p>
                     </div>
                   )}
                 </div>

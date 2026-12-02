@@ -178,10 +178,10 @@ export function spawnShip(
   wind = 0.22,
 ): ShipState {
   const dir = near ? 1 : Math.random() < 0.5 ? -1 : 1;
-  const x0 = near ? -14 : -dir * (180 + Math.random() * 80);
-  const z0 = near ? 86 : 220 + Math.random() * 100;
-  const xt = near ? 44 : dir * (40 + Math.random() * 65);
-  const zt = near ? 58 : 74 + Math.random() * 55;
+  const x0 = near ? -14 : -dir * (48 + Math.random() * 26);
+  const z0 = near ? 86 : 92 + Math.random() * 54;
+  const xt = near ? 44 : dir * (48 + Math.random() * 30);
+  const zt = near ? 58 : 64 + Math.random() * 42;
   return {
     x: x0,
     z: z0,
@@ -193,7 +193,7 @@ export function spawnShip(
     heel: 0,
     oarDeploy: wind < 0.18 ? 1 : 0,
     oarPhase: 0,
-    curve: near ? -0.014 : dir * 0.015,
+    curve: near ? -0.014 : dir * 0.014,
     wake: [],
     splashes: [],
     wakeT: 0,

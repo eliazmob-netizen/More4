@@ -5,6 +5,7 @@ import android.opengl.GLES20
 import android.opengl.GLUtils
 import android.opengl.Matrix
 import com.example.simulation.AtmosphereMath
+import com.example.simulation.ColorProfile
 import com.example.simulation.FrameParams
 import com.example.simulation.ShipId
 import com.example.simulation.ShipQuality
@@ -119,6 +120,7 @@ class ShipGlRenderer(private val context: Context?) {
             "uAlbedoMap", "uNormalMap", "uRoughAoMap",
             "uCameraPos", "uSunDir", "uSunColor", "uMoonDir", "uMoonColor",
             "uAmbientColor", "uFogColor", "uSkyZenith", "uSkyHorizon", "uOceanDeep",
+            "uSunsetGlow", "uWaterGlint", "uCloudWarm", "uSunsetStr", "uNight", "uOvercast", "uVivid",
             "uSilmarilWorldPos", "uSilmarilGlow", "uWaterlineY", "uFogAmt",
             "uRoughness", "uMetallic", "uSpecular", "uEmissiveBoost",
         ).forEach { name -> uLoc[name] = GLES20.glGetUniformLocation(program, name) }
@@ -233,6 +235,7 @@ class ShipGlRenderer(private val context: Context?) {
         moonDir: DoubleArray,
         moonL: Double,
         ambientColor: DoubleArray,
+        colorProfile: ColorProfile = ColorProfile.VIVID,
         params: FrameParams,
     ): RenderResult {
         if (!initialized) initGl()
@@ -334,33 +337,54 @@ class ShipGlRenderer(private val context: Context?) {
         val nightF = params.night2.toFloat()
         val nightTone = (1.0f + params.nightShade.toFloat() * 0.78f).coerceIn(0.24f, 1.85f)
         val ml = moonL.toFloat()
-        GLES20.glUniform3f(
-            uLoc.getValue("uMoonColor"),
-            (0.20f * ml + 0.04f * nightF) * nightTone,
-            (0.27f * ml + 0.06f * nightF) * nightTone,
-            (0.42f * ml + 0.12f * nightF) * nightTone,
-        )
-        GLES20.glUniform3f(uLoc.getValue("uAmbientColor"), ambientColor[0].toFloat(), ambientColor[1].toFloat(), ambientColor[2].toFloat())
-
         val spPal = params.sunsetPalette
         val sunStr = params.sunsetStrength.toFloat()
-        val horizonR = (ambientColor[0] * 1.45 + spPal.horizonGlow[0] * sunStr * 0.65).toFloat().coerceIn(0.02f, 1f)
-        val horizonG = (ambientColor[1] * 1.48 + spPal.horizonGlow[1] * sunStr * 0.55).toFloat().coerceIn(0.02f, 1f)
-        val horizonB = (ambientColor[2] * 1.55 + spPal.horizonGlow[2] * sunStr * 0.45).toFloat().coerceIn(0.04f, 1f)
-        val zenithR = (horizonR * 0.48f + spPal.zenithTint[0].toFloat() * sunStr * 0.35f).coerceIn(0.01f, 0.9f)
-        val zenithG = (horizonG * 0.56f + spPal.zenithTint[1].toFloat() * sunStr * 0.35f).coerceIn(0.02f, 0.95f)
-        val zenithB = (horizonB * 0.78f + spPal.zenithTint[2].toFloat() * sunStr * 0.40f).coerceIn(0.05f, 1.0f)
+        val dayW = 1.0f - nightF
+        val nightDim = dayW + nightF * nightTone
 
-        val fogR = (horizonR * (1f - 0.15f * nightF)).coerceIn(0.03f, 0.95f)
-        val fogG = (horizonG * (1f - 0.15f * nightF)).coerceIn(0.04f, 0.95f)
-        val fogB = (horizonB * (1f - 0.10f * nightF)).coerceIn(0.07f, 0.98f)
+        GLES20.glUniform3f(
+            uLoc.getValue("uMoonColor"),
+            (0.14f * ml + 0.014f * nightF) * nightTone,
+            (0.20f * ml + 0.022f * nightF) * nightTone,
+            (0.34f * ml + 0.048f * nightF) * nightTone,
+        )
+        GLES20.glUniform3f(
+            uLoc.getValue("uAmbientColor"),
+            ambientColor[0].toFloat() * nightDim,
+            ambientColor[1].toFloat() * nightDim,
+            ambientColor[2].toFloat() * nightDim,
+        )
+
+        val horizonR = (ambientColor[0] * 1.18 * nightDim + spPal.horizonGlow[0] * sunStr * 0.58).toFloat().coerceIn(0.004f, 1.8f)
+        val horizonG = (ambientColor[1] * 1.22 * nightDim + spPal.horizonGlow[1] * sunStr * 0.48).toFloat().coerceIn(0.004f, 1.8f)
+        val horizonB = (ambientColor[2] * 1.28 * nightDim + spPal.horizonGlow[2] * sunStr * 0.40).toFloat().coerceIn(0.008f, 1.8f)
+        val zenithR = (horizonR * 0.45f + spPal.zenithTint[0].toFloat() * sunStr * 0.35f).coerceIn(0.003f, 1.4f)
+        val zenithG = (horizonG * 0.55f + spPal.zenithTint[1].toFloat() * sunStr * 0.35f).coerceIn(0.004f, 1.4f)
+        val zenithB = (horizonB * 0.80f + spPal.zenithTint[2].toFloat() * sunStr * 0.40f).coerceIn(0.010f, 1.6f)
+
+        val fogScale = (1.0f + fog.toFloat() * 0.42f) * (1.0f - 0.30f * nightF)
+        val fogR = (horizonR * fogScale).coerceIn(0.004f, 1.8f)
+        val fogG = (horizonG * fogScale).coerceIn(0.005f, 1.8f)
+        val fogB = (horizonB * fogScale).coerceIn(0.010f, 1.9f)
 
         GLES20.glUniform3f(uLoc.getValue("uFogColor"), fogR, fogG, fogB)
         GLES20.glUniform3f(uLoc.getValue("uSkyZenith"), zenithR, zenithG, zenithB)
         GLES20.glUniform3f(uLoc.getValue("uSkyHorizon"), horizonR, horizonG, horizonB)
-        GLES20.glUniform3f(uLoc.getValue("uOceanDeep"), 0.025f + 0.04f * (1f - nightF), 0.075f + 0.09f * (1f - nightF), 0.145f + 0.13f * (1f - nightF))
+        GLES20.glUniform3f(
+            uLoc.getValue("uOceanDeep"),
+            0.002f * nightTone + 0.020f * dayW,
+            0.0045f * nightTone + 0.058f * dayW,
+            0.011f * nightTone + 0.115f * dayW,
+        )
+        GLES20.glUniform3f(uLoc.getValue("uSunsetGlow"), spPal.horizonGlow[0].toFloat(), spPal.horizonGlow[1].toFloat(), spPal.horizonGlow[2].toFloat())
+        GLES20.glUniform3f(uLoc.getValue("uWaterGlint"), spPal.waterGlint[0].toFloat(), spPal.waterGlint[1].toFloat(), spPal.waterGlint[2].toFloat())
+        GLES20.glUniform3f(uLoc.getValue("uCloudWarm"), spPal.cloudWarm[0].toFloat(), spPal.cloudWarm[1].toFloat(), spPal.cloudWarm[2].toFloat())
+        GLES20.glUniform1f(uLoc.getValue("uSunsetStr"), sunStr)
+        GLES20.glUniform1f(uLoc.getValue("uNight"), nightF)
+        GLES20.glUniform1f(uLoc.getValue("uOvercast"), params.over.toFloat())
+        GLES20.glUniform1f(uLoc.getValue("uVivid"), if (colorProfile == ColorProfile.VIVID) 1f else 0f)
         GLES20.glUniform3f(uLoc.getValue("uSilmarilWorldPos"), silWorldPos[0], silWorldPos[1], silWorldPos[2])
-        GLES20.glUniform1f(uLoc.getValue("uSilmarilGlow"), (0.55f + 0.95f * nightF).coerceIn(0.55f, 1.5f))
+        GLES20.glUniform1f(uLoc.getValue("uSilmarilGlow"), (0.22f + 1.18f * nightF + 0.40f * sunStr).coerceIn(0.22f, 1.55f))
         GLES20.glUniform1f(uLoc.getValue("uWaterlineY"), waterlineY)
         GLES20.glUniform1f(uLoc.getValue("uFogAmt"), fog.toFloat())
 

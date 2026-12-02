@@ -118,4 +118,8 @@
     <string name="moon_path_anchored">Точка луны на воде</string>
     <string name="label_moon_water">Положение луны</string>
     <string name="moon_near_lighthouse">У маяка (3-я четверть · 66%)</string>
+    <string name="action_preview_moon">Показать луну на небе</string>
+    <string name="moon_status_daylight">Сейчас светло (день или высокий закат) — луна появится в сумерках/ночью или по кнопке «Показать луну на небе».</string>
+    <string name="moon_status_phase">Включён расчёт по реальной фазе: сегодня луна может быть ниже горизонта.</string>
+    <string name="moon_status_visible">Луна на небе в положении %1$d%%.</string>
 </resources>

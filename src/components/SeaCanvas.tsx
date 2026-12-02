@@ -151,6 +151,7 @@ export function SeaCanvas({
     let lastShipRotationMode = stateRef.current.shipRotationMode;
     let lastSunPathKey = `${stateRef.current.sunPathMode}:${stateRef.current.sunsetWaterPos.toFixed(3)}:${stateRef.current.moonPathMode}:${stateRef.current.moonWaterPos.toFixed(3)}`;
     let lastSpawnSeen = spawnRef.current;
+    let lastShipOn = stateRef.current.shipOn;
     let simHours = stateRef.current.t;
     let flash = 0;
     let bolt = 0.5;
@@ -188,7 +189,7 @@ export function SeaCanvas({
           stateRef.current.wind,
         )
       : null;
-    let nextAutoShipMs = performance.now() + 35_000;
+    let nextAutoShipMs = performance.now() + 9_000;
     let ovClearedEmpty = false;
 
     const applyQuality = (qm: SeaState['qualityMode']) => {
@@ -498,7 +499,11 @@ export function SeaCanvas({
       if (spawnRef.current !== lastSpawnSeen) {
         lastSpawnSeen = spawnRef.current;
         ship = spawnShip(true, s.fastShip, pickShipId(s.shipRotationMode, s.selectedShipId), s.wind);
+      } else if (s.shipOn && !lastShipOn && !ship) {
+        ship = spawnShip(true, s.fastShip, pickShipId(s.shipRotationMode, s.selectedShipId), s.wind);
       }
+      lastShipOn = s.shipOn;
+
       if (s.selectedShipId !== lastSelectedShipId || s.shipRotationMode !== lastShipRotationMode) {
         lastSelectedShipId = s.selectedShipId;
         lastShipRotationMode = s.shipRotationMode;
@@ -531,9 +536,10 @@ export function SeaCanvas({
       if (ship) {
         ship.fast = s.fastShip;
         stepShip(ship, ds, timeSec, s.wind, s.windDir, camEff);
-        if (ship.z < 16 || ship.z > 1600 || Math.abs(ship.x) > 1600) {
+        const maxOffscreenX = Math.max(84, ship.z * 0.72 + 28);
+        if (ship.z < 16 || ship.z > 480 || Math.abs(ship.x) > maxOffscreenX) {
           ship = null;
-          nextAutoShipMs = now + 35_000 + Math.random() * 60_000;
+          nextAutoShipMs = now + 9_000 + Math.random() * 9_000;
         }
       } else if (s.shipOn && now > nextAutoShipMs) {
         ship = spawnShip(false, s.fastShip, pickShipId(s.shipRotationMode, s.selectedShipId), s.wind);
@@ -591,6 +597,7 @@ export function SeaCanvas({
             wind: s.wind,
             fog: s.fog,
             ambientColor: lightModel?.amb ?? [0.1, 0.1, 0.1],
+            colorProfile: s.colorProfile,
             params: p,
           })
         : { hasShip: false, shipTex: null, waterlineV: 0.5, reflectAlpha: 0 };

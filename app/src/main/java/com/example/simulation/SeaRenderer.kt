@@ -118,6 +118,8 @@ class SeaRenderer(
 
     private val birds = MutableList(6) { GullState.spawn() }
     private var ship: ShipState? = null
+    private var hasBootSpawnedShip = false
+    private var lastShipOn: Boolean? = null
     private var nextAutoShipMs = 0L
     private val overlayRenderer = OverlayCanvasRenderer()
     private val weatherHudRenderer = WeatherHudRenderer()
@@ -458,7 +460,15 @@ class SeaRenderer(
 
         if (pendingSpawnNearShip.compareAndSet(true, false)) {
             ship = ShipState.spawn(near = true, fast = s.fastShip, shipId = pickNextShipId(s), wind = s.wind)
+            hasBootSpawnedShip = true
+        } else if (s.shipOn && !hasBootSpawnedShip && ship == null) {
+            ship = ShipState.spawn(near = true, fast = s.fastShip, shipId = pickNextShipId(s), wind = s.wind)
+            hasBootSpawnedShip = true
+        } else if (s.shipOn && lastShipOn == false && ship == null) {
+            ship = ShipState.spawn(near = true, fast = s.fastShip, shipId = pickNextShipId(s), wind = s.wind)
+            hasBootSpawnedShip = true
         }
+        lastShipOn = s.shipOn
 
         val prevOvCam = lastOvCam
         if (prevOvCam == null) {
@@ -487,9 +497,10 @@ class SeaRenderer(
         if (currentShip != null) {
             currentShip.fast = s.fastShip
             currentShip.step(ds, timeSecD, s.wind, s.windDir, camEff)
-            if (currentShip.z < 16.0 || currentShip.z > 1600.0 || abs(currentShip.x) > 1600.0) {
+            val maxOffscreenX = max(84.0, currentShip.z * 0.72 + 28.0)
+            if (currentShip.z < 16.0 || currentShip.z > 480.0 || abs(currentShip.x) > maxOffscreenX) {
                 ship = null
-                nextAutoShipMs = now + 40_000L + Random.nextLong(80_000L)
+                nextAutoShipMs = now + 9_000L + Random.nextLong(9_000L)
             }
         } else if (s.shipOn && now > nextAutoShipMs) {
             ship = ShipState.spawn(near = false, fast = s.fastShip, shipId = pickNextShipId(s), wind = s.wind)
@@ -575,6 +586,7 @@ class SeaRenderer(
             moonDir = liveView.moon,
             moonL = p.moonL,
             ambientColor = p.amb,
+            colorProfile = s.colorProfile,
             params = p,
         )
 
