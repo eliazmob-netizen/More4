@@ -398,8 +398,10 @@ export default function App() {
         const nextPatch =
           (patch.moonPathMode === 'anchored' || patch.moonWaterPos !== undefined) &&
           patch.scenicMoon === undefined
-            ? { ...patch, scenicMoon: true }
-            : patch;
+            ? { ...patch, scenicMoon: true, autoMode: false }
+            : patch.scenicMoon === true || patch.moonPathMode === 'anchored' || patch.moonWaterPos !== undefined
+              ? { ...patch, autoMode: false }
+              : patch;
         return { ...prev, ...nextPatch };
       });
       if (bumpTime) setTimeRevision((r) => r + 1);

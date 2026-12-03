@@ -132,11 +132,13 @@ class ShipGlRenderer(private val context: Context?) {
         val texs = IntArray(1)
         GLES20.glGenTextures(1, texs, 0)
         shipTex = texs[0]
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE5)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, shipTex)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
 
         val rbs = IntArray(1)
         GLES20.glGenRenderbuffers(1, rbs, 0)
@@ -146,6 +148,13 @@ class ShipGlRenderer(private val context: Context?) {
         models[ShipId.VINGILOT_MINI] = uploadModel(MiniVingilotBuilder.buildCompleteMiniVingilot())
         initialized = true
     }
+
+    private fun Double.safeF(fallback: Float = 0f): Float {
+        val f = toFloat()
+        return if (f.isFinite()) f else fallback
+    }
+
+    private fun Float.safeF(fallback: Float = 0f): Float = if (isFinite()) this else fallback
 
     private fun ensureTextures(quality: ShipQuality) {
         if (loadedTexQuality == quality && materialTextures.isNotEmpty()) return
@@ -195,12 +204,14 @@ class ShipGlRenderer(private val context: Context?) {
         fboWidth = targetW
         fboHeight = targetH
 
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE5)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, shipTex)
         GLES20.glTexImage2D(
             GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA,
             fboWidth, fboHeight, 0,
             GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null,
         )
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
 
         GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, depthRb)
         GLES20.glRenderbufferStorage(GLES20.GL_RENDERBUFFER, GLES20.GL_DEPTH_COMPONENT16, fboWidth, fboHeight)
@@ -242,7 +253,7 @@ class ShipGlRenderer(private val context: Context?) {
         ensureTextures(shipQuality)
         ensureFboSize(screenW, screenH, shipQuality)
 
-        if (ship == null || !shipOn || ship.z <= 14.0) {
+        if (fboWidth < 2 || fboHeight < 2 || ship == null || !shipOn || ship.z <= 14.0) {
             return RenderResult(hasShip = false, shipTex = shipTex, waterlineV = 0.5f, reflectAlpha = 0f)
         }
 
@@ -250,7 +261,7 @@ class ShipGlRenderer(private val context: Context?) {
 
         // Exact SeaShaders.kt camera position & projection matrix
         val sw3 = wind * wind * wind
-        val camY = (4.5 + sin(timeSec * 0.6) * 0.7 * sw3).toFloat()
+        val camY = (4.5 + sin(timeSec * 0.6) * 0.7 * sw3).safeF(4.5f)
         buildSeaVpMatrix(
             width = screenW,
             height = screenH,
@@ -293,18 +304,18 @@ class ShipGlRenderer(private val context: Context?) {
         val uZ = (u0Z * cosH + r0Z * sinH).toFloat()
 
         // Local y ~ 0.08 sits at mean waterline bob level
-        val waterlineY = (0.04 + ship.bob).toFloat()
+        val waterlineY = (0.04 + ship.bob).safeF(0.04f)
         val originY = waterlineY - 0.14f * scale
 
         shipModelMat[0] = rX * scale; shipModelMat[1] = rY * scale; shipModelMat[2] = rZ * scale; shipModelMat[3] = 0f
         shipModelMat[4] = uX * scale; shipModelMat[5] = uY * scale; shipModelMat[6] = uZ * scale; shipModelMat[7] = 0f
         shipModelMat[8] = fX * scale; shipModelMat[9] = fY * scale; shipModelMat[10] = fZ * scale; shipModelMat[11] = 0f
-        shipModelMat[12] = ship.x.toFloat(); shipModelMat[13] = originY; shipModelMat[14] = ship.z.toFloat(); shipModelMat[15] = 1f
+        shipModelMat[12] = ship.x.safeF(); shipModelMat[13] = originY; shipModelMat[14] = ship.z.safeF(40f); shipModelMat[15] = 1f
 
         // Projected waterline V for real-time water reflection
-        val clipY = vpMat[1] * ship.x.toFloat() + vpMat[5] * waterlineY + vpMat[9] * ship.z.toFloat() + vpMat[13]
-        val clipW = vpMat[3] * ship.x.toFloat() + vpMat[7] * waterlineY + vpMat[11] * ship.z.toFloat() + vpMat[15]
-        val waterlineV = if (clipW > 0.1f) ((clipY / clipW) * 0.5f + 0.5f).coerceIn(0.05f, 0.92f) else 0.5f
+        val clipY = vpMat[1] * shipModelMat[12] + vpMat[5] * waterlineY + vpMat[9] * shipModelMat[14] + vpMat[13]
+        val clipW = vpMat[3] * shipModelMat[12] + vpMat[7] * waterlineY + vpMat[11] * shipModelMat[14] + vpMat[15]
+        val waterlineV = if (clipW > 0.1f && clipY.isFinite()) ((clipY / clipW) * 0.5f + 0.5f).coerceIn(0.05f, 0.92f) else 0.5f
 
         Matrix.multiplyMV(
             silWorldPos, 0,
@@ -312,81 +323,85 @@ class ShipGlRenderer(private val context: Context?) {
             floatArrayOf(gpuModel.silmarilLocal[0], gpuModel.silmarilLocal[1], gpuModel.silmarilLocal[2], 1f), 0,
         )
 
-        // Render 3D vessel to offscreen FBO with depth buffer
+        // Render 3D vessel to offscreen FBO with explicit clean GLES 2.0 state
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, shipFbo)
         GLES20.glViewport(0, 0, fboWidth, fboHeight)
+        GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+        GLES20.glDisable(GLES20.GL_STENCIL_TEST)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glColorMask(true, true, true, true)
+        GLES20.glDepthMask(true)
         GLES20.glClearColor(0f, 0f, 0f, 0f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
 
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glDepthFunc(GLES20.GL_LEQUAL)
-        GLES20.glDepthMask(true)
-        GLES20.glDisable(GLES20.GL_BLEND)
         // Because SeaShaders projection maps (+X,+Y,+Z) right-up-away, outward CCW triangles wind CW on screen
         GLES20.glFrontFace(GLES20.GL_CW)
 
         GLES20.glUseProgram(program)
         GLES20.glUniformMatrix4fv(uLoc.getValue("uVP"), 1, false, vpMat, 0)
-        GLES20.glUniform1f(uLoc.getValue("uTime"), timeSec)
-        GLES20.glUniform1f(uLoc.getValue("uWindStrength"), wind.toFloat().coerceIn(0f, 1f))
+        GLES20.glUniform1f(uLoc.getValue("uTime"), timeSec.safeF())
+        GLES20.glUniform1f(uLoc.getValue("uWindStrength"), wind.safeF().coerceIn(0f, 1f))
         GLES20.glUniform3f(uLoc.getValue("uCameraPos"), 0f, camY, 0f)
-        GLES20.glUniform3f(uLoc.getValue("uSunDir"), sunDir[0].toFloat(), sunDir[1].toFloat(), sunDir[2].toFloat())
-        GLES20.glUniform3f(uLoc.getValue("uSunColor"), sunColor[0].toFloat(), sunColor[1].toFloat(), sunColor[2].toFloat())
-        GLES20.glUniform3f(uLoc.getValue("uMoonDir"), moonDir[0].toFloat(), moonDir[1].toFloat(), moonDir[2].toFloat())
+        GLES20.glUniform3f(uLoc.getValue("uSunDir"), sunDir[0].safeF(), sunDir[1].safeF(0.3f), sunDir[2].safeF(0.95f))
+        GLES20.glUniform3f(uLoc.getValue("uSunColor"), sunColor[0].safeF(), sunColor[1].safeF(), sunColor[2].safeF())
+        GLES20.glUniform3f(uLoc.getValue("uMoonDir"), moonDir[0].safeF(), moonDir[1].safeF(0.45f), moonDir[2].safeF(0.89f))
 
-        val nightF = params.night2.toFloat()
-        val nightTone = (1.0f + params.nightShade.toFloat() * 0.78f).coerceIn(0.24f, 1.85f)
-        val ml = moonL.toFloat()
+        val nightF = params.night2.safeF().coerceIn(0f, 1f)
+        val nightTone = (1.0f + params.nightShade.safeF() * 0.78f).coerceIn(0.24f, 1.85f)
+        val ml = moonL.safeF().coerceAtLeast(0f)
         val spPal = params.sunsetPalette
-        val sunStr = params.sunsetStrength.toFloat()
+        val sunStr = params.sunsetStrength.safeF().coerceIn(0f, 1f)
         val dayW = 1.0f - nightF
         val nightDim = dayW + nightF * nightTone
 
         GLES20.glUniform3f(
             uLoc.getValue("uMoonColor"),
-            (0.14f * ml + 0.014f * nightF) * nightTone,
-            (0.20f * ml + 0.022f * nightF) * nightTone,
-            (0.34f * ml + 0.048f * nightF) * nightTone,
+            (0.14f * ml + 0.018f * nightF) * nightTone,
+            (0.20f * ml + 0.028f * nightF) * nightTone,
+            (0.34f * ml + 0.056f * nightF) * nightTone,
         )
         GLES20.glUniform3f(
             uLoc.getValue("uAmbientColor"),
-            ambientColor[0].toFloat() * nightDim,
-            ambientColor[1].toFloat() * nightDim,
-            ambientColor[2].toFloat() * nightDim,
+            ambientColor[0].safeF(0.05f) * nightDim,
+            ambientColor[1].safeF(0.05f) * nightDim,
+            ambientColor[2].safeF(0.08f) * nightDim,
         )
 
-        val horizonR = (ambientColor[0] * 1.18 * nightDim + spPal.horizonGlow[0] * sunStr * 0.58).toFloat().coerceIn(0.004f, 1.8f)
-        val horizonG = (ambientColor[1] * 1.22 * nightDim + spPal.horizonGlow[1] * sunStr * 0.48).toFloat().coerceIn(0.004f, 1.8f)
-        val horizonB = (ambientColor[2] * 1.28 * nightDim + spPal.horizonGlow[2] * sunStr * 0.40).toFloat().coerceIn(0.008f, 1.8f)
-        val zenithR = (horizonR * 0.45f + spPal.zenithTint[0].toFloat() * sunStr * 0.35f).coerceIn(0.003f, 1.4f)
-        val zenithG = (horizonG * 0.55f + spPal.zenithTint[1].toFloat() * sunStr * 0.35f).coerceIn(0.004f, 1.4f)
-        val zenithB = (horizonB * 0.80f + spPal.zenithTint[2].toFloat() * sunStr * 0.40f).coerceIn(0.010f, 1.6f)
+        val horizonR = (ambientColor[0].safeF(0.05f) * 1.18f * nightDim + spPal.horizonGlow[0].safeF() * sunStr * 0.58f).coerceIn(0.006f, 1.8f)
+        val horizonG = (ambientColor[1].safeF(0.05f) * 1.22f * nightDim + spPal.horizonGlow[1].safeF() * sunStr * 0.48f).coerceIn(0.008f, 1.8f)
+        val horizonB = (ambientColor[2].safeF(0.08f) * 1.28f * nightDim + spPal.horizonGlow[2].safeF() * sunStr * 0.40f).coerceIn(0.016f, 1.8f)
+        val zenithR = (horizonR * 0.45f + spPal.zenithTint[0].safeF() * sunStr * 0.35f).coerceIn(0.004f, 1.4f)
+        val zenithG = (horizonG * 0.55f + spPal.zenithTint[1].safeF() * sunStr * 0.35f).coerceIn(0.006f, 1.4f)
+        val zenithB = (horizonB * 0.80f + spPal.zenithTint[2].safeF() * sunStr * 0.40f).coerceIn(0.014f, 1.6f)
 
-        val fogScale = (1.0f + fog.toFloat() * 0.42f) * (1.0f - 0.30f * nightF)
-        val fogR = (horizonR * fogScale).coerceIn(0.004f, 1.8f)
-        val fogG = (horizonG * fogScale).coerceIn(0.005f, 1.8f)
-        val fogB = (horizonB * fogScale).coerceIn(0.010f, 1.9f)
+        val fogAmtSafe = fog.safeF().coerceIn(0f, 1f)
+        val fogScale = (1.0f + fogAmtSafe * 0.42f) * (1.0f - 0.30f * nightF)
+        val fogR = (horizonR * fogScale).coerceIn(0.006f, 1.8f)
+        val fogG = (horizonG * fogScale).coerceIn(0.008f, 1.8f)
+        val fogB = (horizonB * fogScale).coerceIn(0.016f, 1.9f)
 
         GLES20.glUniform3f(uLoc.getValue("uFogColor"), fogR, fogG, fogB)
         GLES20.glUniform3f(uLoc.getValue("uSkyZenith"), zenithR, zenithG, zenithB)
         GLES20.glUniform3f(uLoc.getValue("uSkyHorizon"), horizonR, horizonG, horizonB)
         GLES20.glUniform3f(
             uLoc.getValue("uOceanDeep"),
-            0.002f * nightTone + 0.020f * dayW,
-            0.0045f * nightTone + 0.058f * dayW,
-            0.011f * nightTone + 0.115f * dayW,
+            0.003f * nightTone + 0.020f * dayW,
+            0.006f * nightTone + 0.058f * dayW,
+            0.014f * nightTone + 0.115f * dayW,
         )
-        GLES20.glUniform3f(uLoc.getValue("uSunsetGlow"), spPal.horizonGlow[0].toFloat(), spPal.horizonGlow[1].toFloat(), spPal.horizonGlow[2].toFloat())
-        GLES20.glUniform3f(uLoc.getValue("uWaterGlint"), spPal.waterGlint[0].toFloat(), spPal.waterGlint[1].toFloat(), spPal.waterGlint[2].toFloat())
-        GLES20.glUniform3f(uLoc.getValue("uCloudWarm"), spPal.cloudWarm[0].toFloat(), spPal.cloudWarm[1].toFloat(), spPal.cloudWarm[2].toFloat())
+        GLES20.glUniform3f(uLoc.getValue("uSunsetGlow"), spPal.horizonGlow[0].safeF(), spPal.horizonGlow[1].safeF(), spPal.horizonGlow[2].safeF())
+        GLES20.glUniform3f(uLoc.getValue("uWaterGlint"), spPal.waterGlint[0].safeF(), spPal.waterGlint[1].safeF(), spPal.waterGlint[2].safeF())
+        GLES20.glUniform3f(uLoc.getValue("uCloudWarm"), spPal.cloudWarm[0].safeF(), spPal.cloudWarm[1].safeF(), spPal.cloudWarm[2].safeF())
         GLES20.glUniform1f(uLoc.getValue("uSunsetStr"), sunStr)
         GLES20.glUniform1f(uLoc.getValue("uNight"), nightF)
-        GLES20.glUniform1f(uLoc.getValue("uOvercast"), params.over.toFloat())
+        GLES20.glUniform1f(uLoc.getValue("uOvercast"), params.over.safeF().coerceIn(0f, 1f))
         GLES20.glUniform1f(uLoc.getValue("uVivid"), if (colorProfile == ColorProfile.VIVID) 1f else 0f)
-        GLES20.glUniform3f(uLoc.getValue("uSilmarilWorldPos"), silWorldPos[0], silWorldPos[1], silWorldPos[2])
-        GLES20.glUniform1f(uLoc.getValue("uSilmarilGlow"), (0.22f + 1.18f * nightF + 0.40f * sunStr).coerceIn(0.22f, 1.55f))
+        GLES20.glUniform3f(uLoc.getValue("uSilmarilWorldPos"), silWorldPos[0].safeF(), silWorldPos[1].safeF(12f), silWorldPos[2].safeF(40f))
+        GLES20.glUniform1f(uLoc.getValue("uSilmarilGlow"), (0.24f + 1.24f * nightF + 0.42f * sunStr).coerceIn(0.24f, 1.65f))
         GLES20.glUniform1f(uLoc.getValue("uWaterlineY"), waterlineY)
-        GLES20.glUniform1f(uLoc.getValue("uFogAmt"), fog.toFloat())
+        GLES20.glUniform1f(uLoc.getValue("uFogAmt"), fogAmtSafe)
 
         GLES20.glUniform1i(uLoc.getValue("uAlbedoMap"), 5)
         GLES20.glUniform1i(uLoc.getValue("uNormalMap"), 6)
@@ -399,8 +414,8 @@ class ShipGlRenderer(private val context: Context?) {
         }
 
         // Draw wind-adaptive animated pure-gold oars (calm rowing vs stowed under wind)
-        val deploy = ship.oarDeploy.toFloat().coerceIn(0f, 1f)
-        val phase = ship.oarPhase.toFloat()
+        val deploy = ship.oarDeploy.safeF().coerceIn(0f, 1f)
+        val phase = ship.oarPhase.safeF()
         for (go in gpuModel.oars) {
             val oar = go.oar
             val strokeAngle = phase + oar.index * 0.18f
@@ -439,7 +454,7 @@ class ShipGlRenderer(private val context: Context?) {
         GLES20.glDisable(GLES20.GL_DEPTH_TEST)
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
 
-        val calmReflect = (1.0f - wind.toFloat() * 0.65f).coerceIn(0.28f, 0.85f) * (1.0f - fog.toFloat() * 0.72f)
+        val calmReflect = (1.0f - wind.safeF() * 0.65f).coerceIn(0.28f, 0.85f) * (1.0f - fogAmtSafe * 0.72f)
         return RenderResult(
             hasShip = true,
             shipTex = shipTex,
@@ -505,8 +520,8 @@ class ShipGlRenderer(private val context: Context?) {
         val scaleY = 2.0f * (normBase / height.coerceAtLeast(2).toFloat())
         val cRl = cos(rl).toFloat()
         val sRl = sin(rl).toFloat()
-        val txOff = (-tiltX * 0.12).toFloat()
-        val tyOff = (0.10 - tiltY * 0.12 - tan(pit) * 1.15).toFloat()
+        val txOff = (-tiltX * 0.12).safeF()
+        val tyOff = (0.10 - tiltY * 0.12 - tan(pit) * 1.15).safeF()
 
         val near = 1.0f
         val far = 2000.0f
@@ -575,6 +590,7 @@ class ShipGlRenderer(private val context: Context?) {
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
         val id = ids[0]
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE5)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, id)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_REPEAT)
@@ -582,6 +598,7 @@ class ShipGlRenderer(private val context: Context?) {
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
         GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
         return id
     }
 

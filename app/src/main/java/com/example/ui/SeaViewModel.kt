@@ -718,6 +718,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onToggleScenicMoon(enabled: Boolean) {
+        if (enabled) switchToManual()
         _uiState.update { it.copy(seaState = it.seaState.copy(scenicMoon = enabled)) }
         pushStateToRenderer()
         persistCurrentState(immediate = true)
@@ -1494,6 +1495,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onSelectMoonPathMode(mode: MoonPathMode) {
+        if (mode == MoonPathMode.ANCHORED) switchToManual()
         timeRevision++
         _uiState.update {
             it.copy(
@@ -1514,6 +1516,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onMoonWaterPosChanged(pos: Double) {
+        switchToManual()
         val clamped = pos.coerceIn(0.0, 1.0)
         timeRevision++
         _uiState.update {

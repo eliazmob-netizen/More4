@@ -26,6 +26,11 @@ varying vec3 vNormal;
 varying vec3 vTangent;
 varying vec2 vUV;
 
+vec3 safeNormV(vec3 v, vec3 fallback) {
+    float len2 = dot(v, v);
+    return len2 > 1e-4 ? (v * inversesqrt(len2)) : fallback;
+}
+
 void main() {
     vec3 pos = aPos;
     vec3 norm = aNormal;
@@ -37,14 +42,14 @@ void main() {
         float flutter = (wave1 * 0.55 + wave2 * 0.30 + wave3 * 0.15) * 0.075 * w;
         float swell = 0.075 * w * (0.5 + 0.5 * sin(uTime * 1.15));
         pos += norm * (flutter + swell);
-        norm = normalize(norm + vec3((wave1 + wave3 * 0.5) * 0.11 * w, wave2 * 0.07 * w, 0.0));
+        norm = safeNormV(norm + vec3((wave1 + wave3 * 0.5) * 0.11 * w, wave2 * 0.07 * w, 0.0), vec3(0.0, 0.0, 1.0));
     }
     vec4 worldPos = uModel * vec4(pos, 1.0);
     vWorldPos = worldPos.xyz;
 
     // uModel columns carry uniform scale along ship axes; normalizing gives exact world normal/tangent
-    vNormal = normalize((uModel * vec4(norm, 0.0)).xyz);
-    vTangent = normalize((uModel * vec4(aTangent, 0.0)).xyz);
+    vNormal = safeNormV((uModel * vec4(norm, 0.0)).xyz, vec3(0.0, 1.0, 0.0));
+    vTangent = safeNormV((uModel * vec4(aTangent, 0.0)).xyz, vec3(1.0, 0.0, 0.0));
     vUV = aUV;
     gl_Position = uVP * worldPos;
 }
@@ -95,10 +100,20 @@ uniform float uEmissiveBoost;
 uniform float uIsSail;
 
 float safePow(float x, float p) {
-    return pow(max(x, 1e-5), p);
+    return pow(clamp(x, 1e-4, 1e6), p);
 }
 
-vec3 filmicToneShip(vec3 x, float sunsetStr) {
+vec3 safeNormalize(vec3 v, vec3 fallback) {
+    float len2 = dot(v, v);
+    return len2 > 1e-4 ? (v * inversesqrt(len2)) : fallback;
+}
+
+float safeComp(float v) {
+    return (v >= 0.0 && v <= 64.0) ? min(v, 1.0) : (v > 64.0 ? 1.0 : 0.0);
+}
+
+vec3 filmicToneShip(vec3 rawX, float sunsetStr) {
+    vec3 x = max(rawX, vec3(0.0));
     vec3 acesCurve = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
     float peak = max(x.r, max(x.g, x.b));
     float compPeak = (peak * (1.95 * peak + 0.07)) / (peak * (1.88 * peak + 0.62) + 0.11);
@@ -106,15 +121,23 @@ vec3 filmicToneShip(vec3 x, float sunsetStr) {
     float coreDesat = smoothstep(1.1, 4.2, peak) * 0.26;
     vec3 warmCore = vec3(compPeak) * vec3(1.0, 0.94, 0.82);
     vec3 sunsetCurve = clamp(mix(hueKept, warmCore, coreDesat), 0.0, 1.0);
-    return mix(acesCurve, sunsetCurve, 0.55 + 0.45 * sunsetStr);
+    return mix(acesCurve, sunsetCurve, 0.55 + 0.45 * clamp(sunsetStr, 0.0, 1.0));
 }
 
 vec3 sampleProceduralIBL(vec3 R, vec3 sunDir) {
     float upMask = smoothstep(-0.18, 0.22, R.y);
     vec3 skyEnv = mix(uSkyHorizon, uSkyZenith, safePow(clamp(R.y, 0.0, 1.0), 0.55));
-    skyEnv += uCloudWarm * 0.22 * uSunsetStr * smoothstep(0.35, -0.05, R.y);
-    vec3 seaEnv = mix(uOceanDeep * 1.45, uSkyHorizon * 0.65, smoothstep(-0.8, 0.0, R.y));
-    seaEnv += uWaterGlint * 0.26 * uSunsetStr * (0.35 + 0.65 * max(dot(normalize(vec3(R.x, 0.0, R.z) + vec3(1e-4)), normalize(vec3(sunDir.x, 0.0, sunDir.z) + vec3(1e-4))), 0.0));
+    float horizonBand = 1.0 - smoothstep(-0.05, 0.35, R.y);
+    skyEnv += uCloudWarm * 0.24 * uSunsetStr * horizonBand;
+    vec3 seaEnv = mix(uOceanDeep * 1.45, uSkyHorizon * 0.68, smoothstep(-0.8, 0.0, R.y));
+    vec2 rHoriz = vec2(R.x, R.z);
+    vec2 sHoriz = vec2(sunDir.x, sunDir.z);
+    float rLen2 = dot(rHoriz, rHoriz);
+    float sLen2 = dot(sHoriz, sHoriz);
+    float glintAlign = (rLen2 > 1e-4 && sLen2 > 1e-4)
+        ? max(dot(rHoriz * inversesqrt(rLen2), sHoriz * inversesqrt(sLen2)), 0.0)
+        : 0.0;
+    seaEnv += uWaterGlint * 0.30 * uSunsetStr * (0.35 + 0.65 * glintAlign);
     vec3 env = mix(seaEnv, skyEnv, upMask);
     float sunGlint = safePow(max(dot(R, sunDir), 0.0), 24.0) * (1.0 - 0.65 * uOvercast);
     env += mix(uSunColor, uSunsetGlow, uSunsetStr * 0.35) * sunGlint * 0.48;
@@ -126,32 +149,32 @@ void main() {
         discard;
     }
 
-    vec3 albedo = texture2D(uAlbedoMap, vUV).rgb;
+    vec3 albedo = clamp(texture2D(uAlbedoMap, vUV).rgb, 0.0, 1.0);
     vec3 nSample = texture2D(uNormalMap, vUV).xyz * 2.0 - 1.0;
-    vec3 rao = texture2D(uRoughAoMap, vUV).rgb;
+    vec3 rao = clamp(texture2D(uRoughAoMap, vUV).rgb, 0.0, 1.0);
     float texRough = rao.r;
     float texAo = mix(0.50, 1.0, rao.g);
     float sheenMask = rao.b;
 
-    vec3 N = normalize(vNormal);
+    vec3 N = safeNormalize(vNormal, vec3(0.0, 1.0, 0.0));
     if (!gl_FrontFacing && uIsSail > 0.5) {
         N = -N;
     }
     vec3 rawT = vTangent - N * dot(vTangent, N);
-    vec3 fallbackT = abs(N.y) < 0.9 ? cross(vec3(0.0, 1.0, 0.0), N) : cross(vec3(1.0, 0.0, 0.0), N);
-    vec3 T = normalize(dot(rawT, rawT) > 1e-6 ? rawT : fallbackT);
+    vec3 fallbackT = cross(N, abs(N.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0));
+    vec3 T = safeNormalize(dot(rawT, rawT) > 1e-4 ? rawT : fallbackT, vec3(1.0, 0.0, 0.0));
     vec3 B = cross(N, T);
-    vec3 worldN = normalize(T * nSample.x + B * nSample.y + N * nSample.z);
+    vec3 worldN = safeNormalize(T * nSample.x + B * nSample.y + N * nSample.z, N);
 
-    vec3 V = normalize(uCameraPos - vWorldPos);
-    vec3 L = normalize(uSunDir);
-    vec3 H = normalize(L + V);
+    vec3 V = safeNormalize(uCameraPos - vWorldPos, vec3(0.0, 0.0, -1.0));
+    vec3 L = safeNormalize(uSunDir, vec3(0.0, 0.3, 0.95));
+    vec3 H = safeNormalize(L + V, worldN);
 
     float rough = clamp(mix(uRoughness, texRough, 0.65), 0.04, 0.96);
     float specScale = uSpecular;
 
     if (uIsSail < 0.5 && uEmissiveBoost < 0.01 && vWorldPos.y < uWaterlineY + 0.65) {
-        float wet = smoothstep(uWaterlineY + 0.65, uWaterlineY - 0.12, vWorldPos.y);
+        float wet = 1.0 - smoothstep(uWaterlineY - 0.12, uWaterlineY + 0.65, vWorldPos.y);
         albedo *= mix(1.0, 0.64, wet);
         rough = mix(rough, 0.07, wet);
         specScale *= mix(1.0, 1.55, wet);
@@ -159,21 +182,28 @@ void main() {
 
     vec2 nHoriz = vec2(worldN.x, worldN.z);
     vec2 lHoriz = vec2(L.x, L.z);
-    float sunSideBounce = dot(nHoriz, lHoriz) / max(length(nHoriz) * length(lHoriz), 1e-4);
-    sunSideBounce = clamp(sunSideBounce * 0.5 + 0.5, 0.0, 1.0);
+    float nH2 = dot(nHoriz, nHoriz);
+    float lH2 = dot(lHoriz, lHoriz);
+    float sunSideBounce = (nH2 > 1e-4 && lH2 > 1e-4)
+        ? clamp(dot(nHoriz * inversesqrt(nH2), lHoriz * inversesqrt(lH2)) * 0.5 + 0.5, 0.0, 1.0)
+        : 0.5;
 
     float downFacing = clamp(-worldN.y * 0.5 + 0.5, 0.0, 1.0);
-    vec3 waterBounce = uOceanDeep * (0.95 + 0.55 * (1.0 - uNight))
-        + uWaterGlint * (0.24 + 0.54 * sunSideBounce) * (0.16 + 0.84 * uSunsetStr) * (1.0 - 0.65 * uOvercast)
-        + uMoonColor * (0.28 + 0.25 * sunSideBounce) * uNight;
-    vec3 skySideCol = mix(uSkyHorizon * 0.72, uAmbientColor * 1.15, smoothstep(-0.05, 0.85, worldN.y));
-    skySideCol += uCloudWarm * 0.30 * uSunsetStr * (0.35 + 0.65 * sunSideBounce);
-    vec3 hemiAmbient = mix(skySideCol, waterBounce, downFacing * 0.65) * texAo;
+    vec3 waterBounce = uOceanDeep * (1.05 + 0.60 * (1.0 - uNight))
+        + uWaterGlint * (0.30 + 0.60 * sunSideBounce) * (0.20 + 0.80 * uSunsetStr) * (1.0 - 0.55 * uOvercast)
+        + uMoonColor * (0.34 + 0.30 * sunSideBounce) * uNight;
+    vec3 nightSkyFloor = uSkyHorizon * (0.36 * uNight + 0.16 * uSunsetStr);
+    vec3 skySideCol = max(
+        mix(uSkyHorizon * 0.78, uAmbientColor * 1.24, smoothstep(-0.05, 0.85, worldN.y)),
+        nightSkyFloor
+    );
+    skySideCol += uCloudWarm * 0.34 * uSunsetStr * (0.38 + 0.62 * sunSideBounce);
+    vec3 hemiAmbient = mix(skySideCol, waterBounce, downFacing * 0.62) * texAo;
 
     float cloudAtten = 1.0 - 0.56 * uOvercast;
     float NdotL = max(dot(worldN, L), 0.0);
-    float wrapDiff = clamp((dot(worldN, L) + 0.32 + 0.32 * uOvercast) / (1.32 + 0.32 * uOvercast), 0.0, 1.0);
-    float sunKey = mix(NdotL, wrapDiff, 0.22 + 0.42 * uOvercast) * cloudAtten;
+    float wrapDiff = clamp((dot(worldN, L) + 0.36 + 0.32 * uOvercast) / (1.36 + 0.32 * uOvercast), 0.0, 1.0);
+    float sunKey = mix(NdotL, wrapDiff, 0.24 + 0.42 * uOvercast) * cloudAtten;
     vec3 warmSunCol = mix(uSunColor, mix(uSunColor, uSunsetGlow * 1.40, 0.38), uSunsetStr);
 
     float shininess = mix(165.0, 12.0, rough);
@@ -185,42 +215,43 @@ void main() {
     vec3 color = albedo * (hemiAmbient + warmSunCol * sunKey * 0.92);
     color += specTint * warmSunCol * specPow * specScale * 0.72;
 
-    vec3 Lm = normalize(uMoonDir);
-    float mDiff = max(dot(worldN, Lm), 0.0);
-    vec3 Hm = normalize(Lm + V);
+    vec3 Lm = safeNormalize(uMoonDir, vec3(0.0, 0.45, 0.89));
+    float mNdotL = max(dot(worldN, Lm), 0.0);
+    float mWrap = clamp((dot(worldN, Lm) + 0.35) / 1.35, 0.0, 1.0);
+    float mDiff = mix(mNdotL, mWrap, 0.28 + 0.20 * uNight);
+    vec3 Hm = safeNormalize(Lm + V, worldN);
     float mSpec = safePow(max(dot(worldN, Hm), 0.0), shininess * 0.8) * cloudAtten;
-    color += albedo * uMoonColor * mDiff * 0.82 * texAo;
-    color += specTint * uMoonColor * mSpec * specScale * 0.45;
+    color += albedo * uMoonColor * mDiff * 0.96 * texAo;
+    color += specTint * uMoonColor * mSpec * specScale * 0.52;
 
     vec3 R = reflect(-V, worldN);
     vec3 envCol = sampleProceduralIBL(R, L);
     float NdotV = clamp(dot(worldN, V), 0.0, 1.0);
     float fresnel = safePow(1.0 - NdotV, 3.8);
-    float envWeight = (mix(0.06, 0.56, uMetallic) + fresnel * 0.34 + sheenMask * 0.16) * (1.0 - rough * 0.78) * texAo;
+    float envWeight = (mix(0.08, 0.58, uMetallic) + fresnel * 0.34 + sheenMask * 0.16) * (1.0 - rough * 0.76) * texAo;
     color += mix(vec3(1.0), albedo, uMetallic * 0.8) * envCol * envWeight;
 
     if (uIsSail > 0.5) {
-        float backLight = safePow(max(dot(V, -L), 0.0), 2.0) * (0.34 + 0.36 * uSunsetStr) * cloudAtten;
-        float omN = 1.0 - NdotV;
-        float silverThreadSheen = (omN * omN) * (0.14 + 0.16 * sheenMask);
+        float backLight = safePow(max(dot(V, -L), 0.0), 2.0) * (0.34 + 0.38 * uSunsetStr) * cloudAtten;
+        float silverThreadSheen = safePow(1.0 - NdotV, 2.0) * (0.15 + 0.17 * sheenMask);
         color += albedo * warmSunCol * backLight;
-        color += albedo * hemiAmbient * wrapDiff * 0.22;
+        color += albedo * hemiAmbient * wrapDiff * 0.24;
         color += mix(vec3(0.88, 0.94, 1.0), uCloudWarm, uSunsetStr * 0.55) * silverThreadSheen;
     }
 
     vec3 toSil = uSilmarilWorldPos - vWorldPos;
     float silDist = length(toSil);
     vec3 silDir = toSil / max(silDist, 0.001);
-    float silAtten = 1.0 / (1.0 + 0.035 * silDist + 0.0035 * silDist * silDist);
-    float silDiff = max(dot(worldN, silDir), uIsSail > 0.5 ? 0.36 : 0.14);
-    vec3 silLightCol = vec3(1.0, 0.96, 0.86) * uSilmarilGlow * 1.65;
-    vec3 silH = normalize(silDir + V);
+    float silAtten = 1.0 / (1.0 + 0.032 * silDist + 0.0030 * silDist * silDist);
+    float silDiff = max(dot(worldN, silDir), uIsSail > 0.5 ? 0.40 : 0.18);
+    vec3 silLightCol = vec3(1.0, 0.96, 0.86) * uSilmarilGlow * 1.82;
+    vec3 silH = safeNormalize(silDir + V, worldN);
     float silSpec = safePow(max(dot(worldN, silH), 0.0), shininess * 0.75);
     color += albedo * silLightCol * silDiff * silAtten * texAo;
-    color += specTint * silLightCol * silSpec * silAtten * specScale * 0.60;
+    color += specTint * silLightCol * silSpec * silAtten * specScale * 0.64;
 
-    vec3 rimCol = mix(warmSunCol, mix(vec3(0.75, 0.88, 1.0), uCloudWarm, uSunsetStr * 0.55), 0.55);
-    color += rimCol * fresnel * (0.11 + 0.15 * uMetallic) * texAo;
+    vec3 rimCol = mix(warmSunCol, mix(max(uSkyHorizon, vec3(0.14, 0.22, 0.36)) * 1.15, uCloudWarm, uSunsetStr * 0.55), 0.58);
+    color += rimCol * fresnel * (0.14 + 0.16 * uMetallic) * texAo;
 
     if (uEmissiveBoost > 0.01) {
         float coreGlow = 0.75 + 0.25 * NdotV;
@@ -235,7 +266,7 @@ void main() {
     color = mix(color, uFogColor, clamp(fogFactor, 0.0, 0.92));
 
     color = filmicToneShip(color, uSunsetStr);
-    color = pow(max(color, vec3(1e-5)), vec3(1.0 / 2.2));
+    color = pow(max(color, vec3(1e-4)), vec3(1.0 / 2.2));
     if (uVivid > 0.5) {
         float vl = dot(color, vec3(0.299, 0.587, 0.114));
         color = mix(vec3(vl), color, 1.20);
@@ -243,7 +274,8 @@ void main() {
     } else {
         color = mix(color, color * color * (3.0 - 2.0 * color), 0.18);
     }
-    gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+    color = vec3(safeComp(color.r), safeComp(color.g), safeComp(color.b));
+    gl_FragColor = vec4(color, 1.0);
 }
 """
 }
