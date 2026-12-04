@@ -1,9 +1,10 @@
 package com.example.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -28,11 +29,12 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FilterDrama
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NightsStay
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Sailing
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.ScreenRotation
@@ -40,12 +42,12 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TouchApp
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.WbTwilight
 import kotlin.math.abs
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,6 +56,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
@@ -111,9 +114,8 @@ import com.example.ui.theme.SkyCyan
 import com.example.ui.theme.SunAmber
 import kotlin.math.roundToInt
 
-private enum class SettingsTab { MAIN, SHIPS, LIGHTHOUSE }
+private enum class SettingsTab { SKY, WEATHER, SHIPS, LIGHTHOUSE, WALLPAPER }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ControlsPanel(
     uiState: SeaUiState,
@@ -128,7 +130,6 @@ fun ControlsPanel(
     onFrameAllNight: () -> Unit,
     onToggleScenicMoon: (Boolean) -> Unit,
     onSelectSunsetMode: (SunsetMode) -> Unit,
-    onRollRandomSunset: () -> Unit,
     onSelectRainbow: () -> Unit,
     onSelectWeatherPreset: (WeatherPreset) -> Unit,
     onSelectTimePreset: (TimePreset) -> Unit,
@@ -155,7 +156,6 @@ fun ControlsPanel(
     onScrollSpanChanged: (Double) -> Unit,
     onToggleScrollReverse: (Boolean) -> Unit,
     onPreviewScreen: (Int?) -> Unit,
-    onSelectTimeOnlyMode: () -> Unit,
     onSelectColorProfile: (ColorProfile) -> Unit,
     onToggleWeatherHud: (Boolean) -> Unit,
     onWeatherHudTopChanged: (Double) -> Unit,
@@ -166,7 +166,6 @@ fun ControlsPanel(
     onSelectShipRotationMode: (ShipRotationMode) -> Unit = {},
     onSelectShipQuality: (ShipQuality) -> Unit = {},
     onSelectLhStyle: (LighthouseStyle) -> Unit = {},
-    onOpenPresets: () -> Unit = {},
     onOpenGuide: () -> Unit = {},
     onNightShadeChanged: (Double) -> Unit = {},
     onSelectSunPathMode: (SunPathMode) -> Unit = {},
@@ -177,8 +176,7 @@ fun ControlsPanel(
     modifier: Modifier = Modifier,
 ) {
     val s = uiState.seaState
-    val keyboardController = LocalSoftwareKeyboardController.current
-    var selectedTab by remember { mutableStateOf(SettingsTab.MAIN) }
+    var selectedTab by remember { mutableStateOf(SettingsTab.SKY) }
 
     Surface(
         modifier = modifier
@@ -195,17 +193,81 @@ fun ControlsPanel(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // Compact panel header with title, current mode/time summary and Guide button
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = SeaFoamInk,
+                    )
+                    val modeLabel = when {
+                        s.autoMode -> "Авто (GPS)"
+                        s.realTime -> "По часам"
+                        s.fastDay -> "Ускорение суток"
+                        else -> "Вручную"
+                    }
+                    Text(
+                        text = "${AtmosphereMath.formatHours(s.t)} · $modeLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SeaFoamInk.copy(alpha = 0.72f),
+                    )
+                }
+                Surface(
+                    onClick = onOpenGuide,
+                    shape = RoundedCornerShape(999.dp),
+                    color = ChipBackground,
+                    border = BorderStroke(1.dp, SkyCyan.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .heightIn(min = 36.dp)
+                        .testTag("open_guide_button"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MenuBook,
+                            contentDescription = null,
+                            tint = SkyCyan,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.action_guide),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = SeaFoamInk,
+                        )
+                    }
+                }
+            }
+
+            // 5 compact category tabs
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 SettingsTabButton(
-                    label = stringResource(R.string.tab_main),
-                    icon = Icons.Rounded.Tune,
-                    selected = selectedTab == SettingsTab.MAIN,
-                    onClick = { selectedTab = SettingsTab.MAIN },
-                    testTag = "tab_main",
-                    modifier = Modifier.weight(1f),
+                    label = stringResource(R.string.tab_sky),
+                    icon = Icons.Rounded.WbTwilight,
+                    selected = selectedTab == SettingsTab.SKY,
+                    onClick = { selectedTab = SettingsTab.SKY },
+                    testTag = "tab_sky",
+                )
+                SettingsTabButton(
+                    label = stringResource(R.string.tab_weather),
+                    icon = Icons.Rounded.Cloud,
+                    selected = selectedTab == SettingsTab.WEATHER,
+                    onClick = { selectedTab = SettingsTab.WEATHER },
+                    testTag = "tab_weather",
                 )
                 SettingsTabButton(
                     label = stringResource(R.string.tab_ships),
@@ -213,7 +275,6 @@ fun ControlsPanel(
                     selected = selectedTab == SettingsTab.SHIPS,
                     onClick = { selectedTab = SettingsTab.SHIPS },
                     testTag = "tab_ships",
-                    modifier = Modifier.weight(1f),
                 )
                 SettingsTabButton(
                     label = stringResource(R.string.tab_lighthouse),
@@ -221,553 +282,488 @@ fun ControlsPanel(
                     selected = selectedTab == SettingsTab.LIGHTHOUSE,
                     onClick = { selectedTab = SettingsTab.LIGHTHOUSE },
                     testTag = "tab_lighthouse",
-                    modifier = Modifier.weight(1f),
+                )
+                SettingsTabButton(
+                    label = stringResource(R.string.tab_wallpaper),
+                    icon = Icons.Rounded.Wallpaper,
+                    selected = selectedTab == SettingsTab.WALLPAPER,
+                    onClick = { selectedTab = SettingsTab.WALLPAPER },
+                    testTag = "tab_wallpaper",
                 )
             }
 
             Column(
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-            when (selectedTab) {
-                SettingsTab.SHIPS -> {
-                    ShipsTabContent(
-                        uiState = uiState,
-                        onCallShip = onCallShip,
-                        onToggleShip = onToggleShip,
-                        onToggleFastShip = onToggleFastShip,
-                        onSelectShip = onSelectShip,
-                        onSelectShipRotationMode = onSelectShipRotationMode,
-                        onSelectShipQuality = onSelectShipQuality,
-                    )
+                when (selectedTab) {
+                    SettingsTab.SKY -> {
+                        SkyTabContent(
+                            uiState = uiState,
+                            onFrameAllDay = onFrameAllDay,
+                            onFrameTwilightMoon = onFrameTwilightMoon,
+                            onFrameAugustNight = onFrameAugustNight,
+                            onFrameCloudyNight = onFrameCloudyNight,
+                            onFrameAllNight = onFrameAllNight,
+                            onSelectRainbow = onSelectRainbow,
+                            onSelectTimePreset = onSelectTimePreset,
+                            onTimeChanged = onTimeChanged,
+                            onToggleRealTime = onToggleRealTime,
+                            onToggleFastDay = onToggleFastDay,
+                            onSelectSunsetMode = onSelectSunsetMode,
+                            onSelectSunPathMode = onSelectSunPathMode,
+                            onSunsetWaterPosChanged = onSunsetWaterPosChanged,
+                            onSelectMoonPathMode = onSelectMoonPathMode,
+                            onMoonWaterPosChanged = onMoonWaterPosChanged,
+                            onToggleScenicMoon = onToggleScenicMoon,
+                            onPreviewMoon = onPreviewMoon,
+                        )
+                    }
+                    SettingsTab.WEATHER -> {
+                        WeatherTabContent(
+                            uiState = uiState,
+                            onToggleAuto = onToggleAuto,
+                            onCityQueryChanged = onCityQueryChanged,
+                            onSearchCity = onSearchCity,
+                            onSelectWeatherPreset = onSelectWeatherPreset,
+                            onWindChanged = onWindChanged,
+                            onCloudChanged = onCloudChanged,
+                            onRainChanged = onRainChanged,
+                            onFogChanged = onFogChanged,
+                            onToggleBirds = onToggleBirds,
+                            onToggleDrops = onToggleDrops,
+                        )
+                    }
+                    SettingsTab.SHIPS -> {
+                        ShipsTabContent(
+                            uiState = uiState,
+                            onCallShip = onCallShip,
+                            onToggleShip = onToggleShip,
+                            onToggleFastShip = onToggleFastShip,
+                            onSelectShip = onSelectShip,
+                            onSelectShipRotationMode = onSelectShipRotationMode,
+                            onSelectShipQuality = onSelectShipQuality,
+                        )
+                    }
+                    SettingsTab.LIGHTHOUSE -> {
+                        LighthouseTabContent(
+                            uiState = uiState,
+                            onToggleLh = onToggleLh,
+                            onSelectLhMode = onSelectLhMode,
+                            onSelectLhStyle = onSelectLhStyle,
+                        )
+                    }
+                    SettingsTab.WALLPAPER -> {
+                        WallpaperTabContent(
+                            uiState = uiState,
+                            onSetLiveWallpaper = onSetLiveWallpaper,
+                            onStartFramingHomeCenter = onStartFramingHomeCenter,
+                            onCamChanged = onCamChanged,
+                            onToggleGyro = onToggleGyro,
+                            onSelectScrollMode = onSelectScrollMode,
+                            onScreenCountChanged = onScreenCountChanged,
+                            onApplyDetectedScreenCount = onApplyDetectedScreenCount,
+                            onSelectHomeScreen = onSelectHomeScreen,
+                            onPreviewScreen = onPreviewScreen,
+                            onScrollSpanChanged = onScrollSpanChanged,
+                            onToggleScrollReverse = onToggleScrollReverse,
+                            onToggleWeatherHud = onToggleWeatherHud,
+                            onWeatherHudTopChanged = onWeatherHudTopChanged,
+                            onSelectColorProfile = onSelectColorProfile,
+                            onNightShadeChanged = onNightShadeChanged,
+                            onQualityChanged = onQualityChanged,
+                            onToggleFps = onToggleFps,
+                        )
+                    }
                 }
-                SettingsTab.LIGHTHOUSE -> {
-                    LighthouseTabContent(
-                        uiState = uiState,
-                        onToggleLh = onToggleLh,
-                        onSelectLhMode = onSelectLhMode,
-                        onSelectLhStyle = onSelectLhStyle,
-                    )
-                }
-                SettingsTab.MAIN -> {
-            // Top primary action chips
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                ActionPillChip(
-                    label = stringResource(R.string.action_presets),
-                    icon = Icons.Rounded.AutoAwesome,
-                    selected = false,
-                    onClick = onOpenPresets,
-                    testTag = "open_presets_button",
-                )
-                ActionPillChip(
-                    label = stringResource(R.string.action_guide),
-                    icon = Icons.Rounded.MenuBook,
-                    selected = false,
-                    onClick = onOpenGuide,
-                    testTag = "open_guide_button",
-                )
-                ActionPillChip(
-                    label = stringResource(R.string.action_auto),
-                    icon = Icons.Rounded.MyLocation,
-                    selected = s.autoMode,
-                    onClick = onToggleAuto,
-                    testTag = "auto_button",
-                )
-                ActionPillChip(
-                    label = stringResource(R.string.action_time_only),
-                    icon = Icons.Rounded.Schedule,
-                    selected = !s.autoMode && s.realTime && !s.fastDay,
-                    onClick = onSelectTimeOnlyMode,
-                    testTag = "time_only_button",
-                )
-                ActionPillChip(
-                    label = stringResource(R.string.action_gyro),
-                    icon = Icons.Rounded.ScreenRotation,
-                    selected = s.gyroMode,
-                    onClick = onToggleGyro,
-                    testTag = "gyro_button",
-                )
-                ActionPillChip(
-                    label = stringResource(R.string.action_call_ship),
-                    icon = Icons.Rounded.Sailing,
-                    selected = false,
-                    onClick = onCallShip,
-                    testTag = "call_ship_button",
-                )
-                ActionPillChip(
-                    label = stringResource(R.string.action_set_wallpaper),
-                    icon = Icons.Rounded.Wallpaper,
-                    selected = false,
-                    onClick = onSetLiveWallpaper,
-                    testTag = "set_wallpaper_button",
-                )
             }
 
-            if (uiState.sourceStatus.isNotEmpty()) {
+            if (uiState.statusMessage.isNotEmpty()) {
                 Text(
-                    text = uiState.sourceStatus,
+                    text = uiState.statusMessage,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("source_status_text"),
+                    modifier = Modifier.testTag("status_footer_text"),
                 )
             }
+        }
+    }
+}
 
-            // Weather presets + Rainbow + All-in-one framing
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PresetChip(
-                    label = "Радуга",
-                    selected = uiState.isRainbowActive,
-                    onClick = onSelectRainbow,
-                    testTag = "preset_rainbow",
-                )
-                PresetChip(
-                    label = stringResource(R.string.action_frame_all_day),
-                    selected = false,
-                    onClick = onFrameAllDay,
-                    testTag = "preset_frame_all_day",
-                )
-                PresetChip(
-                    label = stringResource(R.string.action_frame_twilight),
-                    selected = false,
-                    onClick = onFrameTwilightMoon,
-                    testTag = "preset_frame_twilight",
-                )
-                PresetChip(
-                    label = stringResource(R.string.action_frame_august),
-                    selected = false,
-                    onClick = onFrameAugustNight,
-                    testTag = "preset_frame_august",
-                )
-                PresetChip(
-                    label = stringResource(R.string.action_frame_cloudy_night),
-                    selected = false,
-                    onClick = onFrameCloudyNight,
-                    testTag = "preset_frame_cloudy_night",
-                )
-                PresetChip(
-                    label = stringResource(R.string.action_frame_all_night),
-                    selected = false,
-                    onClick = onFrameAllNight,
-                    testTag = "preset_frame_all_night",
-                )
-                WeatherPreset.entries.forEach { preset ->
-                    PresetChip(
-                        label = preset.label,
-                        selected = uiState.activeWeatherPreset == preset,
-                        onClick = { onSelectWeatherPreset(preset) },
-                        testTag = "preset_weather_${preset.name.lowercase()}",
-                    )
-                }
-            }
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SkyTabContent(
+    uiState: SeaUiState,
+    onFrameAllDay: () -> Unit,
+    onFrameTwilightMoon: () -> Unit,
+    onFrameAugustNight: () -> Unit,
+    onFrameCloudyNight: () -> Unit,
+    onFrameAllNight: () -> Unit,
+    onSelectRainbow: () -> Unit,
+    onSelectTimePreset: (TimePreset) -> Unit,
+    onTimeChanged: (Double) -> Unit,
+    onToggleRealTime: (Boolean) -> Unit,
+    onToggleFastDay: (Boolean) -> Unit,
+    onSelectSunsetMode: (SunsetMode) -> Unit,
+    onSelectSunPathMode: (SunPathMode) -> Unit,
+    onSunsetWaterPosChanged: (Double) -> Unit,
+    onSelectMoonPathMode: (MoonPathMode) -> Unit,
+    onMoonWaterPosChanged: (Double) -> Unit,
+    onToggleScenicMoon: (Boolean) -> Unit,
+    onPreviewMoon: () -> Unit,
+) {
+    val s = uiState.seaState
+    var sunPathExpanded by remember { mutableStateOf(true) }
+    var moonPathExpanded by remember { mutableStateOf(true) }
 
-            // Time-of-day presets
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                TimePreset.entries.forEach { preset ->
-                    PresetChip(
-                        label = preset.label,
-                        selected = uiState.activeTimePreset == preset,
-                        onClick = { onSelectTimePreset(preset) },
-                        testTag = "preset_time_${preset.name.lowercase()}",
-                    )
-                }
-            }
-
-            // Color style: Красота vs Реальные цвета
-            Text(
-                text = stringResource(R.string.color_profile_title),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = SeaFoamInk,
+    // 1. Ready-made scenes (explicitly labeled as full scene macros)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = stringResource(R.string.section_scenes_title),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = SeaFoamInk,
+        )
+        Text(
+            text = stringResource(R.string.section_scenes_subtitle),
+            style = MaterialTheme.typography.labelSmall,
+            color = SeaFoamInk.copy(alpha = 0.7f),
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            PresetChip(
+                label = stringResource(R.string.action_frame_all_day),
+                selected = false,
+                onClick = onFrameAllDay,
+                testTag = "preset_frame_all_day",
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PresetChip(
-                    label = stringResource(R.string.color_profile_vivid),
-                    selected = s.colorProfile == ColorProfile.VIVID,
-                    onClick = { onSelectColorProfile(ColorProfile.VIVID) },
-                    testTag = "color_profile_vivid",
-                )
-                PresetChip(
-                    label = stringResource(R.string.color_profile_real),
-                    selected = s.colorProfile == ColorProfile.REAL,
-                    onClick = { onSelectColorProfile(ColorProfile.REAL) },
-                    testTag = "color_profile_real",
-                )
-            }
-
-            // Sunset variants section
-            Text(
-                text = stringResource(R.string.sunset_mode_title),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = SeaFoamInk,
+            PresetChip(
+                label = stringResource(R.string.action_frame_twilight),
+                selected = false,
+                onClick = onFrameTwilightMoon,
+                testTag = "preset_frame_twilight",
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PresetChip(
-                    label = stringResource(R.string.sunset_mode_auto),
-                    selected = s.sunsetMode == SunsetMode.AUTO,
-                    onClick = { onSelectSunsetMode(SunsetMode.AUTO) },
-                    testTag = "sunset_mode_auto",
-                )
-                PresetChip(
-                    label = stringResource(R.string.sunset_mode_random),
-                    selected = s.sunsetMode == SunsetMode.RANDOM,
-                    onClick = { onSelectSunsetMode(SunsetMode.RANDOM) },
-                    testTag = "sunset_mode_random",
-                )
-                ActionPillChip(
-                    label = stringResource(R.string.action_next_sunset),
-                    icon = Icons.Rounded.Refresh,
-                    selected = false,
-                    onClick = onRollRandomSunset,
-                    testTag = "roll_random_sunset",
-                )
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                SunsetPalettes.ORDER.forEach { variantId ->
-                    val pal = SunsetPalettes.VARIANTS.getValue(variantId)
-                    val targetMode = SunsetMode.fromVariantId(variantId)
-                    val isSelected = s.sunsetMode == targetMode ||
-                        (s.sunsetMode == SunsetMode.RANDOM && s.activeSunsetId == variantId)
-                    PresetChip(
-                        label = pal.label,
-                        selected = isSelected,
-                        onClick = { onSelectSunsetMode(targetMode) },
-                        testTag = "sunset_variant_${variantId.name.lowercase()}",
-                    )
-                }
-            }
-
-            // Solar trajectory & sunset horizon entry point
-            Text(
-                text = stringResource(R.string.sun_path_title),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = SeaFoamInk,
+            PresetChip(
+                label = stringResource(R.string.action_frame_august),
+                selected = false,
+                onClick = onFrameAugustNight,
+                testTag = "preset_frame_august",
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PresetChip(
-                    label = stringResource(R.string.sun_path_natural),
-                    selected = s.sunPathMode == SunPathMode.NATURAL,
-                    onClick = { onSelectSunPathMode(SunPathMode.NATURAL) },
-                    testTag = "sun_path_natural",
-                )
-                PresetChip(
-                    label = stringResource(R.string.sun_path_anchored),
-                    selected = s.sunPathMode == SunPathMode.ANCHORED,
-                    onClick = { onSelectSunPathMode(SunPathMode.ANCHORED) },
-                    testTag = "sun_path_anchored",
-                )
-            }
-            if (s.sunPathMode == SunPathMode.ANCHORED) {
-                val sunPos = s.sunsetWaterPos.toFloat().coerceIn(0f, 1f)
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(10.dp)),
-                ) {
-                    val w = size.width
-                    val h = size.height
-                    val horizonY = h * 0.62f
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0f to Color(0xFF153257),
-                            0.6f to Color(0xFF8A4B38),
-                            0.62f to Color(0xFF0A2845),
-                            1f to Color(0xFF051322),
-                        ),
-                    )
-                    // 4 quarter dividers
-                    for (q in 1..3) {
-                        val qx = w * (q / 4f)
-                        drawLine(
-                            color = Color.White.copy(alpha = 0.22f),
-                            start = Offset(qx, 4f),
-                            end = Offset(qx, h - 4f),
-                            strokeWidth = 1.5f,
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)),
-                        )
-                    }
-                    // Horizon line
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.45f),
-                        start = Offset(0f, horizonY),
-                        end = Offset(w, horizonY),
-                        strokeWidth = 1.5f,
-                    )
-                    // Lighthouse marker at ~83% (4th quarter right)
-                    val lhX = w * 0.83f
-                    drawRect(
-                        color = Color(0xFFECE8DF),
-                        topLeft = Offset(lhX - 3f, horizonY - 18f),
-                        size = Size(6f, 18f),
-                    )
-                    drawCircle(
-                        color = Color(0xFFFFE082),
-                        radius = 3.5f,
-                        center = Offset(lhX, horizonY - 19f),
-                    )
-                    // Anchored Sunset Sun marker along horizon
-                    val sunX = (w * sunPos).coerceIn(10f, w - 10f)
-                    drawCircle(
-                        color = Color(0x55FF9E44),
-                        radius = 12f,
-                        center = Offset(sunX, horizonY - 4f),
-                    )
-                    drawCircle(
-                        color = Color(0xFFFFD166),
-                        radius = 6f,
-                        center = Offset(sunX, horizonY - 4f),
-                    )
-                    drawCircle(
-                        color = Color.White,
-                        radius = 6.5f,
-                        center = Offset(sunX, horizonY - 4f),
-                        style = Stroke(width = 1.5f),
-                    )
-                }
-                SeaSliderRow(
-                    label = stringResource(R.string.label_sunset_water),
-                    icon = Icons.Rounded.WbSunny,
-                    value = sunPos,
-                    valueRange = 0f..1f,
-                    trailingText = "${(sunPos * 100f).roundToInt()}%",
-                    onValueChange = { onSunsetWaterPosChanged(it.toDouble()) },
-                    testTag = "slider_sunset_water_pos",
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    PresetChip(
-                        label = stringResource(R.string.sunset_near_lighthouse),
-                        selected = abs(s.sunsetWaterPos - 0.66) < 0.03,
-                        onClick = { onSunsetWaterPosChanged(0.66) },
-                        testTag = "sunset_anchor_lighthouse",
-                    )
-                }
-            }
-
-            // Moon trajectory & horizon anchor point
-            Text(
-                text = stringResource(R.string.moon_path_title),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = SeaFoamInk,
+            PresetChip(
+                label = stringResource(R.string.action_frame_cloudy_night),
+                selected = false,
+                onClick = onFrameCloudyNight,
+                testTag = "preset_frame_cloudy_night",
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
+            PresetChip(
+                label = stringResource(R.string.action_frame_all_night),
+                selected = false,
+                onClick = onFrameAllNight,
+                testTag = "preset_frame_all_night",
+            )
+            PresetChip(
+                label = "Радуга",
+                selected = uiState.isRainbowActive,
+                onClick = onSelectRainbow,
+                testTag = "preset_rainbow",
+            )
+        }
+    }
+
+    HorizontalDivider(color = GlassBorder)
+
+    // 2. Time of day
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = stringResource(R.string.section_time_title),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = SeaFoamInk,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            TimePreset.entries.forEach { preset ->
                 PresetChip(
-                    label = stringResource(R.string.moon_path_natural),
-                    selected = s.moonPathMode == MoonPathMode.NATURAL,
-                    onClick = { onSelectMoonPathMode(MoonPathMode.NATURAL) },
-                    testTag = "moon_path_natural",
-                )
-                PresetChip(
-                    label = stringResource(R.string.moon_path_anchored),
-                    selected = s.moonPathMode == MoonPathMode.ANCHORED,
-                    onClick = { onSelectMoonPathMode(MoonPathMode.ANCHORED) },
-                    testTag = "moon_path_anchored",
+                    label = preset.label,
+                    selected = uiState.activeTimePreset == preset,
+                    onClick = { onSelectTimePreset(preset) },
+                    testTag = "preset_time_${preset.name.lowercase()}",
                 )
             }
-            if (s.moonPathMode == MoonPathMode.ANCHORED) {
-                val moonPos = s.moonWaterPos.toFloat().coerceIn(0f, 1f)
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(10.dp)),
-                ) {
-                    val w = size.width
-                    val h = size.height
-                    val horizonY = h * 0.62f
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0f to Color(0xFF061022),
-                            0.6f to Color(0xFF0F2442),
-                            0.62f to Color(0xFF06172A),
-                            1f to Color(0xFF030B16),
-                        ),
-                    )
-                    for (q in 1..3) {
-                        val qx = w * (q / 4f)
-                        drawLine(
-                            color = Color.White.copy(alpha = 0.22f),
-                            start = Offset(qx, 4f),
-                            end = Offset(qx, h - 4f),
-                            strokeWidth = 1.5f,
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)),
-                        )
-                    }
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.45f),
-                        start = Offset(0f, horizonY),
-                        end = Offset(w, horizonY),
-                        strokeWidth = 1.5f,
-                    )
-                    val lhX = w * 0.83f
-                    drawRect(
-                        color = Color(0xFFCFD8E6),
-                        topLeft = Offset(lhX - 3f, horizonY - 18f),
-                        size = Size(6f, 18f),
-                    )
-                    drawCircle(
-                        color = Color(0xFFFFE082),
-                        radius = 3.5f,
-                        center = Offset(lhX, horizonY - 19f),
-                    )
-                    val moonX = (w * moonPos).coerceIn(10f, w - 10f)
-                    drawCircle(
-                        color = Color(0x44A5C8FF),
-                        radius = 12f,
-                        center = Offset(moonX, horizonY - 11f),
-                    )
-                    drawCircle(
-                        color = Color(0xFFE8F1FF),
-                        radius = 5.8f,
-                        center = Offset(moonX, horizonY - 11f),
-                    )
-                    drawCircle(
-                        color = Color(0xFF93C5FD),
-                        radius = 6.3f,
-                        center = Offset(moonX, horizonY - 11f),
-                        style = Stroke(width = 1.4f),
-                    )
-                }
-                SeaSliderRow(
-                    label = stringResource(R.string.label_moon_water),
-                    icon = Icons.Rounded.NightsStay,
-                    value = moonPos,
-                    valueRange = 0f..1f,
-                    trailingText = "${(moonPos * 100f).roundToInt()}%",
-                    onValueChange = { onMoonWaterPosChanged(it.toDouble()) },
-                    testTag = "slider_moon_water_pos",
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    PresetChip(
-                        label = stringResource(R.string.moon_near_lighthouse),
-                        selected = abs(s.moonWaterPos - 0.66) < 0.03,
-                        onClick = { onMoonWaterPosChanged(0.66) },
-                        testTag = "moon_anchor_lighthouse",
-                    )
-                    PresetChip(
-                        label = stringResource(R.string.toggle_scenic_moon),
-                        selected = s.scenicMoon,
-                        onClick = { onToggleScenicMoon(!s.scenicMoon) },
-                        testTag = "moon_toggle_scenic",
-                    )
-                    PresetChip(
-                        label = stringResource(R.string.action_preview_moon),
-                        selected = false,
-                        onClick = onPreviewMoon,
-                        testTag = "moon_preview_sky",
-                    )
-                }
-                val moonPct = (moonPos * 100f).roundToInt()
-                val moonHint = when {
-                    uiState.solarElevationDeg > 1.2 -> stringResource(R.string.moon_status_daylight)
-                    !s.scenicMoon || s.autoMode -> stringResource(R.string.moon_status_phase)
-                    else -> stringResource(R.string.moon_status_visible, moonPct)
-                }
-                Text(
-                    text = moonHint,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SeaFoamInk.copy(alpha = 0.78f),
-                )
-            }
-
-            HorizontalDivider(color = GlassBorder)
-
-            // Sliders
-            SeaSliderRow(
-                label = stringResource(R.string.label_time),
+        }
+        SeaSliderRow(
+            label = stringResource(R.string.label_time),
+            icon = Icons.Rounded.Schedule,
+            value = s.t.toFloat(),
+            valueRange = 0f..24f,
+            trailingText = AtmosphereMath.formatHours(s.t),
+            onValueChange = { onTimeChanged(it.toDouble()) },
+            testTag = "slider_time",
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ToggleChip(
+                label = stringResource(R.string.toggle_real_time),
                 icon = Icons.Rounded.Schedule,
-                value = s.t.toFloat(),
-                valueRange = 0f..24f,
-                trailingText = AtmosphereMath.formatHours(s.t),
-                onValueChange = { onTimeChanged(it.toDouble()) },
-                testTag = "slider_time",
+                checked = s.realTime,
+                onCheckedChange = onToggleRealTime,
+                testTag = "toggle_real_time",
             )
-            SeaSliderRow(
-                label = stringResource(R.string.label_wind),
-                icon = Icons.Rounded.Air,
-                value = s.wind.toFloat(),
-                valueRange = 0f..1f,
-                trailingText = "${(s.wind * 100).toInt()}%",
-                onValueChange = { onWindChanged(it.toDouble()) },
-                testTag = "slider_wind",
+            ToggleChip(
+                label = stringResource(R.string.toggle_fast_day),
+                checked = s.fastDay,
+                onCheckedChange = onToggleFastDay,
+                testTag = "toggle_fast_day",
             )
-            SeaSliderRow(
-                label = stringResource(R.string.label_cloud),
-                icon = Icons.Rounded.Cloud,
-                value = s.cloud.toFloat(),
-                valueRange = 0f..1f,
-                trailingText = "${(s.cloud * 100).toInt()}%",
-                onValueChange = { onCloudChanged(it.toDouble()) },
-                testTag = "slider_cloud",
-            )
-            SeaSliderRow(
-                label = stringResource(R.string.label_rain),
-                icon = Icons.Rounded.WaterDrop,
-                value = s.rain.toFloat(),
-                valueRange = 0f..1f,
-                trailingText = "${(s.rain * 100).toInt()}%",
-                onValueChange = { onRainChanged(it.toDouble()) },
-                testTag = "slider_rain",
-            )
-            SeaSliderRow(
-                label = stringResource(R.string.label_fog),
-                icon = Icons.Rounded.FilterDrama,
-                value = s.fog.toFloat(),
-                valueRange = 0f..1f,
-                trailingText = "${(s.fog * 100).toInt()}%",
-                onValueChange = { onFogChanged(it.toDouble()) },
-                testTag = "slider_fog",
-            )
-            SeaSliderRow(
-                label = stringResource(R.string.label_look),
-                icon = Icons.Rounded.Explore,
-                value = s.cam.toFloat(),
-                valueRange = 0f..360f,
-                trailingText = "${s.cam.toInt()}°",
-                onValueChange = { onCamChanged(it.toDouble()) },
-                testTag = "slider_cam",
-            )
+        }
+    }
 
-            // Night Brightness control (darker / lighter)
-            Column(
+    HorizontalDivider(color = GlassBorder)
+
+    // 3. Sunset mode & palettes (merged Random + Next Sunset)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = stringResource(R.string.sunset_mode_title),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = SeaFoamInk,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            PresetChip(
+                label = stringResource(R.string.sunset_mode_auto),
+                selected = s.sunsetMode == SunsetMode.AUTO,
+                onClick = { onSelectSunsetMode(SunsetMode.AUTO) },
+                testTag = "sunset_mode_auto",
+            )
+            PresetChip(
+                label = stringResource(R.string.sunset_mode_random),
+                selected = s.sunsetMode == SunsetMode.RANDOM,
+                onClick = { onSelectSunsetMode(SunsetMode.RANDOM) },
+                testTag = "sunset_mode_random",
+            )
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            SunsetPalettes.ORDER.forEach { variantId ->
+                val pal = SunsetPalettes.VARIANTS.getValue(variantId)
+                val targetMode = SunsetMode.fromVariantId(variantId)
+                val isSelected = s.sunsetMode == targetMode ||
+                    (s.sunsetMode == SunsetMode.RANDOM && s.activeSunsetId == variantId)
+                PresetChip(
+                    label = pal.label,
+                    selected = isSelected,
+                    onClick = { onSelectSunsetMode(targetMode) },
+                    testTag = "sunset_variant_${variantId.name.lowercase()}",
+                )
+            }
+        }
+    }
+
+    HorizontalDivider(color = GlassBorder)
+
+    // 4. Sun Trajectory (collapsible card)
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = ChipBackground,
+        border = BorderStroke(1.dp, GlassBorder),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Surface(
+                onClick = { sunPathExpanded = !sunPathExpanded },
+                color = Color.Transparent,
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                val nightPct = (s.nightShade * 100.0).roundToInt()
-                val nightSign = if (nightPct > 0) "+$nightPct%" else "$nightPct%"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WbSunny,
+                            contentDescription = null,
+                            tint = SunAmber,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.sun_path_title),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = SeaFoamInk,
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = if (s.sunPathMode == SunPathMode.ANCHORED) {
+                                "${(s.sunsetWaterPos * 100.0).roundToInt()}%"
+                            } else {
+                                "По сезону"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SkyCyan,
+                        )
+                        Icon(
+                            imageVector = if (sunPathExpanded) {
+                                Icons.Rounded.KeyboardArrowUp
+                            } else {
+                                Icons.Rounded.KeyboardArrowDown
+                            },
+                            contentDescription = null,
+                            tint = SeaFoamInk.copy(alpha = 0.8f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = sunPathExpanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        PresetChip(
+                            label = stringResource(R.string.sun_path_natural),
+                            selected = s.sunPathMode == SunPathMode.NATURAL,
+                            onClick = { onSelectSunPathMode(SunPathMode.NATURAL) },
+                            testTag = "sun_path_natural",
+                        )
+                        PresetChip(
+                            label = stringResource(R.string.sun_path_anchored),
+                            selected = s.sunPathMode == SunPathMode.ANCHORED,
+                            onClick = { onSelectSunPathMode(SunPathMode.ANCHORED) },
+                            testTag = "sun_path_anchored",
+                        )
+                    }
+                    if (s.sunPathMode == SunPathMode.ANCHORED) {
+                        val sunPos = s.sunsetWaterPos.toFloat().coerceIn(0f, 1f)
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                                .clip(RoundedCornerShape(10.dp)),
+                        ) {
+                            val w = size.width
+                            val h = size.height
+                            val horizonY = h * 0.62f
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0f to Color(0xFF153257),
+                                    0.6f to Color(0xFF8A4B38),
+                                    0.62f to Color(0xFF0A2845),
+                                    1f to Color(0xFF051322),
+                                ),
+                            )
+                            for (q in 1..3) {
+                                val qx = w * (q / 4f)
+                                drawLine(
+                                    color = Color.White.copy(alpha = 0.22f),
+                                    start = Offset(qx, 4f),
+                                    end = Offset(qx, h - 4f),
+                                    strokeWidth = 1.5f,
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)),
+                                )
+                            }
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.45f),
+                                start = Offset(0f, horizonY),
+                                end = Offset(w, horizonY),
+                                strokeWidth = 1.5f,
+                            )
+                            val lhX = w * 0.83f
+                            drawRect(
+                                color = Color(0xFFECE8DF),
+                                topLeft = Offset(lhX - 3f, horizonY - 18f),
+                                size = Size(6f, 18f),
+                            )
+                            drawCircle(
+                                color = Color(0xFFFFE082),
+                                radius = 3.5f,
+                                center = Offset(lhX, horizonY - 19f),
+                            )
+                            val sunX = (w * sunPos).coerceIn(10f, w - 10f)
+                            drawCircle(
+                                color = Color(0x55FF9E44),
+                                radius = 12f,
+                                center = Offset(sunX, horizonY - 4f),
+                            )
+                            drawCircle(
+                                color = Color(0xFFFFD166),
+                                radius = 6f,
+                                center = Offset(sunX, horizonY - 4f),
+                            )
+                            drawCircle(
+                                color = Color.White,
+                                radius = 6.5f,
+                                center = Offset(sunX, horizonY - 4f),
+                                style = Stroke(width = 1.5f),
+                            )
+                        }
+                        SeaSliderRow(
+                            label = stringResource(R.string.label_sunset_water),
+                            icon = Icons.Rounded.WbSunny,
+                            value = sunPos,
+                            valueRange = 0f..1f,
+                            trailingText = "${(sunPos * 100f).roundToInt()}%",
+                            onValueChange = { onSunsetWaterPosChanged(it.toDouble()) },
+                            testTag = "slider_sunset_water_pos",
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            PresetChip(
+                                label = stringResource(R.string.sunset_near_lighthouse),
+                                selected = abs(s.sunsetWaterPos - 0.66) < 0.03,
+                                onClick = { onSunsetWaterPosChanged(0.66) },
+                                testTag = "sunset_anchor_lighthouse",
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 5. Moon Trajectory (collapsible card; sole home for "Луна в кадре")
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = ChipBackground,
+        border = BorderStroke(1.dp, GlassBorder),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Surface(
+                onClick = { moonPathExpanded = !moonPathExpanded },
+                color = Color.Transparent,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -780,558 +776,897 @@ fun ControlsPanel(
                         Icon(
                             imageVector = Icons.Rounded.NightsStay,
                             contentDescription = null,
-                            tint = SunAmber,
+                            tint = SkyCyan,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = stringResource(R.string.label_night_shade),
+                            text = stringResource(R.string.moon_path_title),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = SeaFoamInk,
                         )
-                        Text(
-                            text = nightSign,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (nightPct < 0) SkyCyan else if (nightPct > 0) SunAmber else SeaFoamInk,
-                        )
                     }
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = if (s.moonPathMode == MoonPathMode.ANCHORED) {
+                                "${(s.moonWaterPos * 100.0).roundToInt()}%"
+                            } else {
+                                "По фазе"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SkyCyan,
+                        )
+                        Icon(
+                            imageVector = if (moonPathExpanded) {
+                                Icons.Rounded.KeyboardArrowUp
+                            } else {
+                                Icons.Rounded.KeyboardArrowDown
+                            },
+                            contentDescription = null,
+                            tint = SeaFoamInk.copy(alpha = 0.8f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = moonPathExpanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         PresetChip(
-                            label = "−",
-                            selected = false,
-                            onClick = { onNightShadeChanged(s.nightShade - 0.1) },
-                            testTag = "night_shade_minus",
+                            label = stringResource(R.string.moon_path_natural),
+                            selected = s.moonPathMode == MoonPathMode.NATURAL,
+                            onClick = { onSelectMoonPathMode(MoonPathMode.NATURAL) },
+                            testTag = "moon_path_natural",
                         )
                         PresetChip(
-                            label = "+",
-                            selected = false,
-                            onClick = { onNightShadeChanged(s.nightShade + 0.1) },
-                            testTag = "night_shade_plus",
+                            label = stringResource(R.string.moon_path_anchored),
+                            selected = s.moonPathMode == MoonPathMode.ANCHORED,
+                            onClick = { onSelectMoonPathMode(MoonPathMode.ANCHORED) },
+                            testTag = "moon_path_anchored",
                         )
-                        if (abs(s.nightShade) > 0.01) {
+                    }
+                    if (s.moonPathMode == MoonPathMode.ANCHORED) {
+                        val moonPos = s.moonWaterPos.toFloat().coerceIn(0f, 1f)
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                                .clip(RoundedCornerShape(10.dp)),
+                        ) {
+                            val w = size.width
+                            val h = size.height
+                            val horizonY = h * 0.62f
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0f to Color(0xFF061022),
+                                    0.6f to Color(0xFF0F2442),
+                                    0.62f to Color(0xFF06172A),
+                                    1f to Color(0xFF030B16),
+                                ),
+                            )
+                            for (q in 1..3) {
+                                val qx = w * (q / 4f)
+                                drawLine(
+                                    color = Color.White.copy(alpha = 0.22f),
+                                    start = Offset(qx, 4f),
+                                    end = Offset(qx, h - 4f),
+                                    strokeWidth = 1.5f,
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)),
+                                )
+                            }
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.45f),
+                                start = Offset(0f, horizonY),
+                                end = Offset(w, horizonY),
+                                strokeWidth = 1.5f,
+                            )
+                            val lhX = w * 0.83f
+                            drawRect(
+                                color = Color(0xFFCFD8E6),
+                                topLeft = Offset(lhX - 3f, horizonY - 18f),
+                                size = Size(6f, 18f),
+                            )
+                            drawCircle(
+                                color = Color(0xFFFFE082),
+                                radius = 3.5f,
+                                center = Offset(lhX, horizonY - 19f),
+                            )
+                            val moonX = (w * moonPos).coerceIn(10f, w - 10f)
+                            drawCircle(
+                                color = Color(0x44A5C8FF),
+                                radius = 12f,
+                                center = Offset(moonX, horizonY - 11f),
+                            )
+                            drawCircle(
+                                color = Color(0xFFE8F1FF),
+                                radius = 5.8f,
+                                center = Offset(moonX, horizonY - 11f),
+                            )
+                            drawCircle(
+                                color = Color(0xFF93C5FD),
+                                radius = 6.3f,
+                                center = Offset(moonX, horizonY - 11f),
+                                style = Stroke(width = 1.4f),
+                            )
+                        }
+                        SeaSliderRow(
+                            label = stringResource(R.string.label_moon_water),
+                            icon = Icons.Rounded.NightsStay,
+                            value = moonPos,
+                            valueRange = 0f..1f,
+                            trailingText = "${(moonPos * 100f).roundToInt()}%",
+                            onValueChange = { onMoonWaterPosChanged(it.toDouble()) },
+                            testTag = "slider_moon_water_pos",
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             PresetChip(
-                                label = stringResource(R.string.night_reset),
+                                label = stringResource(R.string.moon_near_lighthouse),
+                                selected = abs(s.moonWaterPos - 0.66) < 0.03,
+                                onClick = { onMoonWaterPosChanged(0.66) },
+                                testTag = "moon_anchor_lighthouse",
+                            )
+                            PresetChip(
+                                label = stringResource(R.string.toggle_scenic_moon),
+                                selected = s.scenicMoon,
+                                onClick = { onToggleScenicMoon(!s.scenicMoon) },
+                                testTag = "moon_toggle_scenic",
+                            )
+                            PresetChip(
+                                label = stringResource(R.string.action_preview_moon),
                                 selected = false,
-                                onClick = { onNightShadeChanged(0.0) },
-                                testTag = "night_shade_reset",
+                                onClick = onPreviewMoon,
+                                testTag = "moon_preview_sky",
+                            )
+                        }
+                        val moonPct = (moonPos * 100f).roundToInt()
+                        val moonHint = when {
+                            uiState.solarElevationDeg > 1.2 -> stringResource(R.string.moon_status_daylight)
+                            !s.scenicMoon || s.autoMode -> stringResource(R.string.moon_status_phase)
+                            else -> stringResource(R.string.moon_status_visible, moonPct)
+                        }
+                        Text(
+                            text = moonHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SeaFoamInk.copy(alpha = 0.78f),
+                        )
+                    } else {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            PresetChip(
+                                label = stringResource(R.string.toggle_scenic_moon),
+                                selected = s.scenicMoon,
+                                onClick = { onToggleScenicMoon(!s.scenicMoon) },
+                                testTag = "moon_toggle_scenic",
+                            )
+                            PresetChip(
+                                label = stringResource(R.string.action_preview_moon),
+                                selected = false,
+                                onClick = onPreviewMoon,
+                                testTag = "moon_preview_sky",
                             )
                         }
                     }
                 }
-                Slider(
-                    value = s.nightShade.toFloat(),
-                    onValueChange = { onNightShadeChanged(it.toDouble()) },
-                    valueRange = -0.6f..0.8f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = SunAmber,
-                        activeTrackColor = OceanBlue,
-                        inactiveTrackColor = ChipBackground,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(28.dp)
-                        .testTag("slider_night_shade"),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = stringResource(R.string.night_darker),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SeaFoamInk.copy(alpha = 0.72f),
-                    )
-                    Text(
-                        text = stringResource(R.string.night_lighter),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SeaFoamInk.copy(alpha = 0.72f),
-                    )
-                }
             }
+        }
+    }
+}
 
-            HorizontalDivider(color = GlassBorder)
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WeatherTabContent(
+    uiState: SeaUiState,
+    onToggleAuto: () -> Unit,
+    onCityQueryChanged: (String) -> Unit,
+    onSearchCity: () -> Unit,
+    onSelectWeatherPreset: (WeatherPreset) -> Unit,
+    onWindChanged: (Double) -> Unit,
+    onCloudChanged: (Double) -> Unit,
+    onRainChanged: (Double) -> Unit,
+    onFogChanged: (Double) -> Unit,
+    onToggleBirds: (Boolean) -> Unit,
+    onToggleDrops: (Boolean) -> Unit,
+) {
+    val s = uiState.seaState
+    val keyboardController = LocalSoftwareKeyboardController.current
 
-            // Explicit Gyroscope on/off switch in settings
-            Surface(
-                onClick = onToggleGyro,
-                shape = RoundedCornerShape(14.dp),
-                color = if (s.gyroMode) OceanBlue.copy(alpha = 0.22f) else ChipBackground,
-                border = BorderStroke(
-                    1.dp,
-                    if (s.gyroMode) SkyCyan.copy(alpha = 0.6f) else GlassBorder,
+    // 1. Auto GPS weather + source status + City search at the top
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ActionPillChip(
+            label = stringResource(R.string.action_auto),
+            icon = Icons.Rounded.MyLocation,
+            selected = s.autoMode,
+            onClick = onToggleAuto,
+            testTag = "auto_button",
+        )
+    }
+
+    if (uiState.sourceStatus.isNotEmpty()) {
+        Text(
+            text = uiState.sourceStatus,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("source_status_text"),
+        )
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedTextField(
+            value = uiState.cityQuery,
+            onValueChange = onCityQueryChanged,
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.city_placeholder),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(999.dp),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(
+                onSearch = {
+                    keyboardController?.hide()
+                    onSearchCity()
+                },
+            ),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = SkyCyan,
+                unfocusedBorderColor = GlassBorder,
+                focusedTextColor = SeaFoamInk,
+                unfocusedTextColor = SeaFoamInk,
+                focusedContainerColor = ChipBackground,
+                unfocusedContainerColor = ChipBackground,
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .testTag("city_input"),
+        )
+        Button(
+            onClick = {
+                keyboardController?.hide()
+                onSearchCity()
+            },
+            enabled = !uiState.isSearchingCity,
+            shape = RoundedCornerShape(999.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = OceanBlue,
+                contentColor = Color.White,
+            ),
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("city_search_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = stringResource(R.string.action_find),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+    }
+
+    HorizontalDivider(color = GlassBorder)
+
+    // 2. Quick weather presets
+    Text(
+        text = stringResource(R.string.section_weather_quick),
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = SeaFoamInk,
+    )
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        WeatherPreset.entries.forEach { preset ->
+            PresetChip(
+                label = preset.label,
+                selected = uiState.activeWeatherPreset == preset,
+                onClick = { onSelectWeatherPreset(preset) },
+                testTag = "preset_weather_${preset.name.lowercase()}",
+            )
+        }
+    }
+
+    HorizontalDivider(color = GlassBorder)
+
+    // 3. Atmosphere sliders
+    SeaSliderRow(
+        label = stringResource(R.string.label_wind),
+        icon = Icons.Rounded.Air,
+        value = s.wind.toFloat(),
+        valueRange = 0f..1f,
+        trailingText = "${(s.wind * 100).toInt()}%",
+        onValueChange = { onWindChanged(it.toDouble()) },
+        testTag = "slider_wind",
+    )
+    SeaSliderRow(
+        label = stringResource(R.string.label_cloud),
+        icon = Icons.Rounded.Cloud,
+        value = s.cloud.toFloat(),
+        valueRange = 0f..1f,
+        trailingText = "${(s.cloud * 100).toInt()}%",
+        onValueChange = { onCloudChanged(it.toDouble()) },
+        testTag = "slider_cloud",
+    )
+    SeaSliderRow(
+        label = stringResource(R.string.label_rain),
+        icon = Icons.Rounded.WaterDrop,
+        value = s.rain.toFloat(),
+        valueRange = 0f..1f,
+        trailingText = "${(s.rain * 100).toInt()}%",
+        onValueChange = { onRainChanged(it.toDouble()) },
+        testTag = "slider_rain",
+    )
+    SeaSliderRow(
+        label = stringResource(R.string.label_fog),
+        icon = Icons.Rounded.FilterDrama,
+        value = s.fog.toFloat(),
+        valueRange = 0f..1f,
+        trailingText = "${(s.fog * 100).toInt()}%",
+        onValueChange = { onFogChanged(it.toDouble()) },
+        testTag = "slider_fog",
+    )
+
+    HorizontalDivider(color = GlassBorder)
+
+    // 4. Atmospheric details
+    Text(
+        text = stringResource(R.string.section_weather_details),
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = SeaFoamInk,
+    )
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ToggleChip(
+            label = stringResource(R.string.toggle_birds),
+            icon = Icons.Rounded.AutoAwesome,
+            checked = s.birdsOn,
+            onCheckedChange = onToggleBirds,
+            testTag = "toggle_birds",
+        )
+        ToggleChip(
+            label = stringResource(R.string.toggle_drops),
+            icon = Icons.Rounded.WaterDrop,
+            checked = s.dropsOn,
+            onCheckedChange = onToggleDrops,
+            testTag = "toggle_drops",
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WallpaperTabContent(
+    uiState: SeaUiState,
+    onSetLiveWallpaper: () -> Unit,
+    onStartFramingHomeCenter: () -> Unit,
+    onCamChanged: (Double) -> Unit,
+    onToggleGyro: () -> Unit,
+    onSelectScrollMode: (WallpaperScrollMode) -> Unit,
+    onScreenCountChanged: (Int) -> Unit,
+    onApplyDetectedScreenCount: () -> Unit,
+    onSelectHomeScreen: (Int) -> Unit,
+    onPreviewScreen: (Int?) -> Unit,
+    onScrollSpanChanged: (Double) -> Unit,
+    onToggleScrollReverse: (Boolean) -> Unit,
+    onToggleWeatherHud: (Boolean) -> Unit,
+    onWeatherHudTopChanged: (Double) -> Unit,
+    onSelectColorProfile: (ColorProfile) -> Unit,
+    onNightShadeChanged: (Double) -> Unit,
+    onQualityChanged: (QualityMode) -> Unit,
+    onToggleFps: () -> Unit,
+) {
+    val s = uiState.seaState
+
+    // 1. Live wallpaper setup shortcut
+    OutlinedButton(
+        onClick = onSetLiveWallpaper,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, SkyCyan.copy(alpha = 0.55f)),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 46.dp)
+            .testTag("set_wallpaper_button"),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Wallpaper,
+            contentDescription = null,
+            tint = SkyCyan,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = stringResource(R.string.action_set_wallpaper),
+            style = MaterialTheme.typography.labelLarge,
+            color = SeaFoamInk,
+        )
+    }
+
+    // 2. Camera & Gyro (always accessible regardless of scrollMode)
+    Text(
+        text = stringResource(R.string.section_camera_title),
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = SeaFoamInk,
+    )
+    Button(
+        onClick = onStartFramingHomeCenter,
+        shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = OceanBlue,
+            contentColor = Color.White,
+        ),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag("start_framing_button"),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.TouchApp,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = "${stringResource(R.string.action_pick_frame)} (${s.cam.roundToInt()}°)",
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
+
+    SeaSliderRow(
+        label = stringResource(R.string.label_look),
+        icon = Icons.Rounded.Explore,
+        value = s.cam.toFloat(),
+        valueRange = 0f..360f,
+        trailingText = "${s.cam.toInt()}°",
+        onValueChange = { onCamChanged(it.toDouble()) },
+        testTag = "slider_cam",
+    )
+
+    Surface(
+        onClick = onToggleGyro,
+        shape = RoundedCornerShape(14.dp),
+        color = if (s.gyroMode) OceanBlue.copy(alpha = 0.22f) else ChipBackground,
+        border = BorderStroke(
+            1.dp,
+            if (s.gyroMode) SkyCyan.copy(alpha = 0.6f) else GlassBorder,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("gyro_settings_row"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ScreenRotation,
+                contentDescription = null,
+                tint = if (s.gyroMode) SkyCyan else SeaFoamInk.copy(alpha = 0.8f),
+                modifier = Modifier.size(20.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.label_gyro_setting),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = SeaFoamInk,
+                )
+                Text(
+                    text = stringResource(R.string.desc_gyro_setting),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SeaFoamInk.copy(alpha = 0.7f),
+                )
+            }
+            Switch(
+                checked = s.gyroMode,
+                onCheckedChange = { onToggleGyro() },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = OceanBlue,
+                    uncheckedThumbColor = SeaFoamInk.copy(alpha = 0.8f),
+                    uncheckedTrackColor = ChipBackground,
+                    uncheckedBorderColor = GlassBorder,
                 ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("gyro_settings_row"),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ScreenRotation,
-                        contentDescription = null,
-                        tint = if (s.gyroMode) SkyCyan else SeaFoamInk.copy(alpha = 0.8f),
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.label_gyro_setting),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = SeaFoamInk,
-                        )
-                        Text(
-                            text = stringResource(R.string.desc_gyro_setting),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SeaFoamInk.copy(alpha = 0.7f),
-                        )
-                    }
-                    Switch(
-                        checked = s.gyroMode,
-                        onCheckedChange = { onToggleGyro() },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = OceanBlue,
-                            uncheckedThumbColor = SeaFoamInk.copy(alpha = 0.8f),
-                            uncheckedTrackColor = ChipBackground,
-                            uncheckedBorderColor = GlassBorder,
-                        ),
-                        modifier = Modifier.testTag("gyro_settings_switch"),
-                    )
-                }
-            }
+                modifier = Modifier.testTag("gyro_settings_switch"),
+            )
+        }
+    }
 
-            // Weather HUD overlay on wallpaper/screen
-            Surface(
-                onClick = { onToggleWeatherHud(!s.showWeatherHud) },
-                shape = RoundedCornerShape(14.dp),
-                color = if (s.showWeatherHud) OceanBlue.copy(alpha = 0.22f) else ChipBackground,
-                border = BorderStroke(
-                    1.dp,
-                    if (s.showWeatherHud) SkyCyan.copy(alpha = 0.6f) else GlassBorder,
+    HorizontalDivider(color = GlassBorder)
+
+    // 3. Wallpaper home-screen scrolling behavior
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.ViewCarousel,
+            contentDescription = null,
+            tint = SkyCyan,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = stringResource(R.string.wallpaper_scroll_title),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = SeaFoamInk,
+        )
+    }
+
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        PresetChip(
+            label = stringResource(R.string.scroll_mode_fixed),
+            selected = s.scrollMode == WallpaperScrollMode.FIXED,
+            onClick = { onSelectScrollMode(WallpaperScrollMode.FIXED) },
+            testTag = "scroll_mode_fixed",
+        )
+        PresetChip(
+            label = stringResource(R.string.scroll_mode_panorama),
+            selected = s.scrollMode == WallpaperScrollMode.PANORAMA,
+            onClick = { onSelectScrollMode(WallpaperScrollMode.PANORAMA) },
+            testTag = "scroll_mode_panorama",
+        )
+    }
+
+    if (s.scrollMode == WallpaperScrollMode.PANORAMA) {
+        val effectivePages = s.screenCount.coerceIn(2, 9)
+        val clampedHome = s.homeScreenIndex.coerceIn(1, effectivePages)
+
+        Text(
+            text = stringResource(R.string.label_screen_count),
+            style = MaterialTheme.typography.labelSmall,
+            color = SeaFoamInk.copy(alpha = 0.85f),
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (count in 2..7) {
+                PresetChip(
+                    label = "$count",
+                    selected = effectivePages == count,
+                    onClick = { onScreenCountChanged(count) },
+                    testTag = "screen_count_$count",
+                )
+            }
+            if (uiState.detectedScreenCount >= 2 && uiState.detectedScreenCount != effectivePages) {
+                PresetChip(
+                    label = "Оболочка: ${uiState.detectedScreenCount}",
+                    selected = false,
+                    onClick = onApplyDetectedScreenCount,
+                    testTag = "apply_detected_screen_count",
+                )
+            }
+        }
+
+        Text(
+            text = stringResource(R.string.label_home_screen),
+            style = MaterialTheme.typography.labelSmall,
+            color = SeaFoamInk.copy(alpha = 0.85f),
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (idx in 1..effectivePages) {
+                PresetChip(
+                    label = if (idx == clampedHome) "$idx (центр)" else "$idx",
+                    selected = idx == clampedHome,
+                    onClick = { onSelectHomeScreen(idx) },
+                    testTag = "home_screen_$idx",
+                )
+            }
+        }
+
+        Text(
+            text = stringResource(R.string.label_preview_screen),
+            style = MaterialTheme.typography.labelSmall,
+            color = SeaFoamInk.copy(alpha = 0.85f),
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val activePreview = uiState.previewScreenIndex ?: clampedHome
+            for (idx in 1..effectivePages) {
+                val homeFrac = (clampedHome - 1).toDouble() / (effectivePages - 1).toDouble()
+                val idxFrac = (idx - 1).toDouble() / (effectivePages - 1).toDouble()
+                val signedSpan = if (s.scrollReverse) -s.scrollSpanDeg else s.scrollSpanDeg
+                val angleDeg = ((s.cam + (idxFrac - homeFrac) * signedSpan) % 360.0 + 360.0) % 360.0
+                PresetChip(
+                    label = if (idx == clampedHome) "$idx центр (${angleDeg.roundToInt()}°)" else "$idx (${angleDeg.roundToInt()}°)",
+                    selected = activePreview == idx,
+                    onClick = {
+                        onPreviewScreen(if (idx == clampedHome) null else idx)
+                    },
+                    testTag = "preview_screen_$idx",
+                )
+            }
+        }
+
+        SeaSliderRow(
+            label = stringResource(R.string.label_span),
+            icon = Icons.Rounded.SwapHoriz,
+            value = s.scrollSpanDeg.toFloat(),
+            valueRange = 20f..180f,
+            trailingText = "${s.scrollSpanDeg.roundToInt()}°",
+            onValueChange = { onScrollSpanChanged(it.toDouble()) },
+            testTag = "slider_scroll_span",
+        )
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ToggleChip(
+                label = stringResource(
+                    if (s.scrollReverse) R.string.scroll_dir_left else R.string.scroll_dir_right,
                 ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("weather_hud_settings_row"),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.WbSunny,
-                        contentDescription = null,
-                        tint = if (s.showWeatherHud) SkyCyan else SeaFoamInk.copy(alpha = 0.8f),
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.label_weather_hud),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = SeaFoamInk,
-                        )
-                        Text(
-                            text = stringResource(R.string.desc_weather_hud),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SeaFoamInk.copy(alpha = 0.7f),
-                        )
-                    }
-                    Switch(
-                        checked = s.showWeatherHud,
-                        onCheckedChange = onToggleWeatherHud,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = OceanBlue,
-                            uncheckedThumbColor = SeaFoamInk.copy(alpha = 0.8f),
-                            uncheckedTrackColor = ChipBackground,
-                            uncheckedBorderColor = GlassBorder,
-                        ),
-                        modifier = Modifier.testTag("weather_hud_switch"),
-                    )
-                }
-            }
+                checked = s.scrollReverse,
+                onCheckedChange = onToggleScrollReverse,
+                testTag = "toggle_scroll_reverse",
+            )
+        }
+    }
 
-            if (s.showWeatherHud) {
-                SeaSliderRow(
-                    label = stringResource(R.string.label_weather_hud_top),
-                    icon = Icons.Rounded.VerticalAlignTop,
-                    value = s.weatherHudTopPct.toFloat(),
-                    valueRange = 0.02f..0.55f,
-                    trailingText = "${(s.weatherHudTopPct * 100).roundToInt()}%",
-                    onValueChange = { onWeatherHudTopChanged(it.toDouble()) },
-                    testTag = "slider_weather_hud_top",
+    HorizontalDivider(color = GlassBorder)
+
+    // 4. Weather HUD widget on wallpaper
+    Surface(
+        onClick = { onToggleWeatherHud(!s.showWeatherHud) },
+        shape = RoundedCornerShape(14.dp),
+        color = if (s.showWeatherHud) OceanBlue.copy(alpha = 0.22f) else ChipBackground,
+        border = BorderStroke(
+            1.dp,
+            if (s.showWeatherHud) SkyCyan.copy(alpha = 0.6f) else GlassBorder,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("weather_hud_settings_row"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.WbSunny,
+                contentDescription = null,
+                tint = if (s.showWeatherHud) SkyCyan else SeaFoamInk.copy(alpha = 0.8f),
+                modifier = Modifier.size(20.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.label_weather_hud),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = SeaFoamInk,
+                )
+                Text(
+                    text = stringResource(R.string.desc_weather_hud),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SeaFoamInk.copy(alpha = 0.7f),
                 )
             }
+            Switch(
+                checked = s.showWeatherHud,
+                onCheckedChange = onToggleWeatherHud,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = OceanBlue,
+                    uncheckedThumbColor = SeaFoamInk.copy(alpha = 0.8f),
+                    uncheckedTrackColor = ChipBackground,
+                    uncheckedBorderColor = GlassBorder,
+                ),
+                modifier = Modifier.testTag("weather_hud_switch"),
+            )
+        }
+    }
 
-            // Scene object & time mode toggles
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                ToggleChip(
-                    label = stringResource(R.string.toggle_ship),
-                    icon = Icons.Rounded.Sailing,
-                    checked = s.shipOn,
-                    onCheckedChange = onToggleShip,
-                    testTag = "toggle_ship",
-                )
-                ToggleChip(
-                    label = stringResource(R.string.toggle_birds),
-                    icon = Icons.Rounded.AutoAwesome,
-                    checked = s.birdsOn,
-                    onCheckedChange = onToggleBirds,
-                    testTag = "toggle_birds",
-                )
-                ToggleChip(
-                    label = stringResource(R.string.toggle_scenic_moon),
-                    icon = Icons.Rounded.NightsStay,
-                    checked = s.scenicMoon,
-                    onCheckedChange = onToggleScenicMoon,
-                    testTag = "toggle_scenic_moon",
-                )
-                ToggleChip(
-                    label = stringResource(R.string.toggle_drops),
-                    icon = Icons.Rounded.WaterDrop,
-                    checked = s.dropsOn,
-                    onCheckedChange = onToggleDrops,
-                    testTag = "toggle_drops",
-                )
-                ToggleChip(
-                    label = stringResource(R.string.toggle_fast_ship),
-                    checked = s.fastShip,
-                    onCheckedChange = onToggleFastShip,
-                    testTag = "toggle_fast_ship",
-                )
-                ToggleChip(
-                    label = stringResource(R.string.toggle_real_time),
-                    checked = s.realTime,
-                    onCheckedChange = onToggleRealTime,
-                    testTag = "toggle_real_time",
-                )
-                ToggleChip(
-                    label = stringResource(R.string.toggle_fast_day),
-                    checked = s.fastDay,
-                    onCheckedChange = onToggleFastDay,
-                    testTag = "toggle_fast_day",
-                )
-                ToggleChip(
-                    label = stringResource(R.string.toggle_fps),
-                    icon = Icons.Rounded.Speed,
-                    checked = uiState.showFps,
-                    onCheckedChange = { onToggleFps() },
-                    testTag = "toggle_fps",
-                )
-            }
+    if (s.showWeatherHud) {
+        SeaSliderRow(
+            label = stringResource(R.string.label_weather_hud_top),
+            icon = Icons.Rounded.VerticalAlignTop,
+            value = s.weatherHudTopPct.toFloat(),
+            valueRange = 0.02f..0.55f,
+            trailingText = "${(s.weatherHudTopPct * 100).roundToInt()}%",
+            onValueChange = { onWeatherHudTopChanged(it.toDouble()) },
+            testTag = "slider_weather_hud_top",
+        )
+    }
 
-            HorizontalDivider(color = GlassBorder)
+    HorizontalDivider(color = GlassBorder)
 
-            // Wallpaper home-screen scrolling behavior
+    // 5. Image & performance
+    Text(
+        text = stringResource(R.string.section_perf_title),
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = SeaFoamInk,
+    )
+    Text(
+        text = stringResource(R.string.color_profile_title),
+        style = MaterialTheme.typography.labelSmall,
+        color = SeaFoamInk.copy(alpha = 0.85f),
+    )
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        PresetChip(
+            label = stringResource(R.string.color_profile_vivid),
+            selected = s.colorProfile == ColorProfile.VIVID,
+            onClick = { onSelectColorProfile(ColorProfile.VIVID) },
+            testTag = "color_profile_vivid",
+        )
+        PresetChip(
+            label = stringResource(R.string.color_profile_real),
+            selected = s.colorProfile == ColorProfile.REAL,
+            onClick = { onSelectColorProfile(ColorProfile.REAL) },
+            testTag = "color_profile_real",
+        )
+    }
+
+    // Night Brightness control (darker / lighter)
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        val nightPct = (s.nightShade * 100.0).roundToInt()
+        val nightSign = if (nightPct > 0) "+$nightPct%" else "$nightPct%"
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.ViewCarousel,
+                    imageVector = Icons.Rounded.NightsStay,
                     contentDescription = null,
-                    tint = SkyCyan,
+                    tint = SunAmber,
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
-                    text = stringResource(R.string.wallpaper_scroll_title),
+                    text = stringResource(R.string.label_night_shade),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = SeaFoamInk,
                 )
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PresetChip(
-                    label = stringResource(R.string.scroll_mode_fixed),
-                    selected = s.scrollMode == WallpaperScrollMode.FIXED,
-                    onClick = { onSelectScrollMode(WallpaperScrollMode.FIXED) },
-                    testTag = "scroll_mode_fixed",
-                )
-                PresetChip(
-                    label = stringResource(R.string.scroll_mode_panorama),
-                    selected = s.scrollMode == WallpaperScrollMode.PANORAMA,
-                    onClick = { onSelectScrollMode(WallpaperScrollMode.PANORAMA) },
-                    testTag = "scroll_mode_panorama",
+                Text(
+                    text = nightSign,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (nightPct < 0) SkyCyan else if (nightPct > 0) SunAmber else SeaFoamInk,
                 )
             }
-
-            if (s.scrollMode == WallpaperScrollMode.PANORAMA) {
-                val effectivePages = s.screenCount.coerceIn(2, 9)
-                val clampedHome = s.homeScreenIndex.coerceIn(1, effectivePages)
-
-                Text(
-                    text = stringResource(R.string.label_screen_count),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = SeaFoamInk.copy(alpha = 0.85f),
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    for (count in 2..7) {
-                        PresetChip(
-                            label = "$count",
-                            selected = effectivePages == count,
-                            onClick = { onScreenCountChanged(count) },
-                            testTag = "screen_count_$count",
-                        )
-                    }
-                    if (uiState.detectedScreenCount >= 2 && uiState.detectedScreenCount != effectivePages) {
-                        PresetChip(
-                            label = "Оболочка: ${uiState.detectedScreenCount}",
-                            selected = false,
-                            onClick = onApplyDetectedScreenCount,
-                            testTag = "apply_detected_screen_count",
-                        )
-                    }
-                }
-
-                Text(
-                    text = stringResource(R.string.label_home_screen),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = SeaFoamInk.copy(alpha = 0.85f),
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    for (idx in 1..effectivePages) {
-                        PresetChip(
-                            label = if (idx == clampedHome) "$idx (центр)" else "$idx",
-                            selected = idx == clampedHome,
-                            onClick = { onSelectHomeScreen(idx) },
-                            testTag = "home_screen_$idx",
-                        )
-                    }
-                }
-
-                Text(
-                    text = stringResource(R.string.label_center_frame),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = SeaFoamInk.copy(alpha = 0.85f),
-                )
-                Button(
-                    onClick = onStartFramingHomeCenter,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = OceanBlue,
-                        contentColor = Color.White,
-                    ),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("start_framing_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.TouchApp,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "${stringResource(R.string.action_pick_frame)} (${s.cam.roundToInt()}°)",
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    PresetChip(
-                        label = stringResource(R.string.action_frame_all_day),
-                        selected = false,
-                        onClick = onFrameAllDay,
-                        testTag = "panorama_center_day",
-                    )
-                    PresetChip(
-                        label = stringResource(R.string.action_frame_all_night),
-                        selected = false,
-                        onClick = onFrameAllNight,
-                        testTag = "panorama_center_night",
-                    )
-                    PresetChip(
-                        label = "Радуга",
-                        selected = uiState.isRainbowActive,
-                        onClick = onSelectRainbow,
-                        testTag = "panorama_center_rainbow",
-                    )
-                }
-
-                Text(
-                    text = stringResource(R.string.label_preview_screen),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = SeaFoamInk.copy(alpha = 0.85f),
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    val activePreview = uiState.previewScreenIndex ?: clampedHome
-                    for (idx in 1..effectivePages) {
-                        val homeFrac = (clampedHome - 1).toDouble() / (effectivePages - 1).toDouble()
-                        val idxFrac = (idx - 1).toDouble() / (effectivePages - 1).toDouble()
-                        val signedSpan = if (s.scrollReverse) -s.scrollSpanDeg else s.scrollSpanDeg
-                        val angleDeg = ((s.cam + (idxFrac - homeFrac) * signedSpan) % 360.0 + 360.0) % 360.0
-                        PresetChip(
-                            label = if (idx == clampedHome) "$idx центр (${angleDeg.roundToInt()}°)" else "$idx (${angleDeg.roundToInt()}°)",
-                            selected = activePreview == idx,
-                            onClick = {
-                                onPreviewScreen(if (idx == clampedHome) null else idx)
-                            },
-                            testTag = "preview_screen_$idx",
-                        )
-                    }
-                }
-
-                SeaSliderRow(
-                    label = stringResource(R.string.label_span),
-                    icon = Icons.Rounded.SwapHoriz,
-                    value = s.scrollSpanDeg.toFloat(),
-                    valueRange = 20f..180f,
-                    trailingText = "${s.scrollSpanDeg.roundToInt()}°",
-                    onValueChange = { onScrollSpanChanged(it.toDouble()) },
-                    testTag = "slider_scroll_span",
-                )
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ToggleChip(
-                        label = stringResource(
-                            if (s.scrollReverse) R.string.scroll_dir_left else R.string.scroll_dir_right,
-                        ),
-                        checked = s.scrollReverse,
-                        onCheckedChange = onToggleScrollReverse,
-                        testTag = "toggle_scroll_reverse",
-                    )
-                }
-            }
-
-            HorizontalDivider(color = GlassBorder)
-
-            // City search row
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = uiState.cityQuery,
-                    onValueChange = onCityQueryChanged,
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.city_placeholder),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(999.dp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(
-                        onSearch = {
-                            keyboardController?.hide()
-                            onSearchCity()
-                        },
-                    ),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = SkyCyan,
-                        unfocusedBorderColor = GlassBorder,
-                        focusedTextColor = SeaFoamInk,
-                        unfocusedTextColor = SeaFoamInk,
-                        focusedContainerColor = ChipBackground,
-                        unfocusedContainerColor = ChipBackground,
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("city_input"),
-                )
-                Button(
-                    onClick = {
-                        keyboardController?.hide()
-                        onSearchCity()
-                    },
-                    enabled = !uiState.isSearchingCity,
-                    shape = RoundedCornerShape(999.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = OceanBlue,
-                        contentColor = Color.White,
-                    ),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("city_search_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.action_find),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-            }
-
-            // Quality selector
-            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 PresetChip(
-                    label = stringResource(R.string.quality_auto),
-                    selected = s.qualityMode == QualityMode.AUTO,
-                    onClick = { onQualityChanged(QualityMode.AUTO) },
-                    testTag = "quality_auto",
+                    label = "−",
+                    selected = false,
+                    onClick = { onNightShadeChanged(s.nightShade - 0.1) },
+                    testTag = "night_shade_minus",
                 )
                 PresetChip(
-                    label = stringResource(R.string.quality_eco),
-                    selected = s.qualityMode == QualityMode.ECO,
-                    onClick = { onQualityChanged(QualityMode.ECO) },
-                    testTag = "quality_eco",
+                    label = "+",
+                    selected = false,
+                    onClick = { onNightShadeChanged(s.nightShade + 0.1) },
+                    testTag = "night_shade_plus",
                 )
-                PresetChip(
-                    label = stringResource(R.string.quality_max),
-                    selected = s.qualityMode == QualityMode.MAX,
-                    onClick = { onQualityChanged(QualityMode.MAX) },
-                    testTag = "quality_max",
-                )
-            }
-
-            if (uiState.statusMessage.isNotEmpty()) {
-                Text(
-                    text = uiState.statusMessage,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("status_footer_text"),
-                )
+                if (abs(s.nightShade) > 0.01) {
+                    PresetChip(
+                        label = stringResource(R.string.night_reset),
+                        selected = false,
+                        onClick = { onNightShadeChanged(0.0) },
+                        testTag = "night_shade_reset",
+                    )
                 }
-                }
-            }
             }
         }
+        Slider(
+            value = s.nightShade.toFloat(),
+            onValueChange = { onNightShadeChanged(it.toDouble()) },
+            valueRange = -0.6f..0.8f,
+            colors = SliderDefaults.colors(
+                thumbColor = SunAmber,
+                activeTrackColor = OceanBlue,
+                inactiveTrackColor = ChipBackground,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(28.dp)
+                .testTag("slider_night_shade"),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.night_darker),
+                style = MaterialTheme.typography.labelSmall,
+                color = SeaFoamInk.copy(alpha = 0.72f),
+            )
+            Text(
+                text = stringResource(R.string.night_lighter),
+                style = MaterialTheme.typography.labelSmall,
+                color = SeaFoamInk.copy(alpha = 0.72f),
+            )
+        }
+    }
+
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        PresetChip(
+            label = stringResource(R.string.quality_auto),
+            selected = s.qualityMode == QualityMode.AUTO,
+            onClick = { onQualityChanged(QualityMode.AUTO) },
+            testTag = "quality_auto",
+        )
+        PresetChip(
+            label = stringResource(R.string.quality_eco),
+            selected = s.qualityMode == QualityMode.ECO,
+            onClick = { onQualityChanged(QualityMode.ECO) },
+            testTag = "quality_eco",
+        )
+        PresetChip(
+            label = stringResource(R.string.quality_max),
+            selected = s.qualityMode == QualityMode.MAX,
+            onClick = { onQualityChanged(QualityMode.MAX) },
+            testTag = "quality_max",
+        )
+        ToggleChip(
+            label = stringResource(R.string.toggle_fps),
+            icon = Icons.Rounded.Speed,
+            checked = uiState.showFps,
+            onCheckedChange = { onToggleFps() },
+            testTag = "toggle_fps",
+        )
     }
 }
 

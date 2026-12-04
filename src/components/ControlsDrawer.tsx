@@ -248,15 +248,6 @@ export function ControlsDrawer({
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={onOpenPresets}
-                title="Открыть меню предустановок"
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-sky-300/35 bg-sky-500/18 px-2.5 text-xs font-bold text-sky-100 transition hover:bg-sky-500/28"
-              >
-                <Layers className="h-3.5 w-3.5" />
-                <span>Пресеты</span>
-              </button>
-              <button
-                type="button"
                 onClick={onOpenGuide}
                 title="Открыть подробный гид"
                 className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-300/35 bg-emerald-500/18 px-2.5 text-xs font-bold text-emerald-100 transition hover:bg-emerald-500/28"
@@ -314,7 +305,7 @@ export function ControlsDrawer({
                       {seaState.sunsetMode === 'auto'
                         ? 'Подбирается по погоде'
                         : seaState.sunsetMode === 'random'
-                          ? 'Случайный в ручном режиме'
+                          ? 'Случайная палитра (нажмите для смены)'
                           : 'Выбран вручную'}
                     </span>
                   </div>
@@ -339,7 +330,7 @@ export function ControlsDrawer({
                           : 'border border-white/12 bg-white/[0.05] text-slate-200 hover:bg-white/12'
                       }`}
                     >
-                      Случайный (ручной)
+                      Случайный ↻
                     </button>
                   </div>
                 </div>
@@ -1269,16 +1260,7 @@ export function ControlsDrawer({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 pt-1 text-xs text-slate-200">
-                    <label className="flex cursor-pointer items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={seaState.shipOn}
-                        onChange={(e) => onUpdateState({ shipOn: e.target.checked })}
-                        className="accent-amber-500"
-                      />
-                      <span>Парусник</span>
-                    </label>
+                  <div className="flex flex-wrap gap-x-4 gap-y-2 pt-1 text-xs text-slate-200">
                     <label className="flex cursor-pointer items-center gap-2">
                       <input
                         type="checkbox"
@@ -1300,40 +1282,13 @@ export function ControlsDrawer({
                     <label className="flex cursor-pointer items-center gap-2">
                       <input
                         type="checkbox"
-                        checked={seaState.fastShip}
-                        onChange={(e) => onUpdateState({ fastShip: e.target.checked })}
-                        className="accent-amber-500"
-                      />
-                      <span>Быстрый парусник</span>
-                    </label>
-                    <label className="flex cursor-pointer items-center gap-2">
-                      <input
-                        type="checkbox"
                         checked={seaState.showWeatherHud}
                         onChange={(e) => onUpdateState({ showWeatherHud: e.target.checked })}
                         className="accent-amber-500"
                       />
                       <span>Плашка погоды</span>
                     </label>
-                    <label className="col-span-2 flex cursor-pointer items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={seaState.scenicMoon}
-                        onChange={(e) => onUpdateState({ scenicMoon: e.target.checked })}
-                        className="accent-amber-500"
-                      />
-                      <span>Луна в кадре (сценическая композиция)</span>
-                    </label>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={onCallShip}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/14 bg-white/[0.06] px-3 py-2 text-xs font-semibold text-white hover:bg-white/14 whitespace-nowrap"
-                  >
-                    <Anchor className="h-3.5 w-3.5 text-amber-400" />
-                    <span>Вызвать корабль сейчас</span>
-                  </button>
                 </div>
               </div>
             )}

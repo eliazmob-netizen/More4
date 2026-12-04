@@ -417,7 +417,6 @@ fun SeaScreen(
                         locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                     }
                 },
-                onSelectTimeOnlyMode = viewModel::onSelectTimeOnlyMode,
                 onToggleGyro = viewModel::onToggleGyro,
                 onCallShip = viewModel::onCallShip,
                 onSetLiveWallpaper = {
@@ -431,7 +430,6 @@ fun SeaScreen(
                 onFrameAllNight = { viewModel.onFrameAllTogether(night = true) },
                 onToggleScenicMoon = viewModel::onToggleScenicMoon,
                 onSelectSunsetMode = viewModel::onSelectSunsetMode,
-                onRollRandomSunset = viewModel::onRollRandomSunset,
                 onSelectRainbow = viewModel::onSelectRainbow,
                 onSelectWeatherPreset = viewModel::onSelectWeatherPreset,
                 onSelectTimePreset = viewModel::onSelectTimePreset,
@@ -468,7 +466,6 @@ fun SeaScreen(
                 onSelectShip = viewModel::onSelectShip,
                 onSelectShipRotationMode = viewModel::onSelectShipRotationMode,
                 onSelectShipQuality = viewModel::onSelectShipQuality,
-                onOpenPresets = viewModel::onOpenPresets,
                 onOpenGuide = viewModel::onOpenGuide,
                 onNightShadeChanged = viewModel::onNightShadeChanged,
                 onSelectSunPathMode = viewModel::onSelectSunPathMode,
