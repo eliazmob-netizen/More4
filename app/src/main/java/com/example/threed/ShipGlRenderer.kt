@@ -238,6 +238,7 @@ class ShipGlRenderer(private val context: Context?) {
         effectiveTiltY: Double,
         pit: Double,
         rollWave: Double,
+        camY: Float,
         timeSec: Float,
         wind: Double,
         fog: Double,
@@ -260,8 +261,6 @@ class ShipGlRenderer(private val context: Context?) {
         val gpuModel = models[ship.shipId] ?: return RenderResult(hasShip = false, shipTex = shipTex)
 
         // Exact SeaShaders.kt camera position & projection matrix
-        val sw3 = wind * wind * wind
-        val camY = (4.5 + sin(timeSec * 0.6) * 0.7 * sw3).safeF(4.5f)
         buildSeaVpMatrix(
             width = screenW,
             height = screenH,

@@ -117,6 +117,12 @@ enum class MoonPathMode {
     ANCHORED,
 }
 
+enum class GyroMode {
+    OFF,
+    HORIZON,
+    FULL,
+}
+
 enum class PresetId(val id: String) {
     AUTO_FULL("auto_full"),
     AUTO_CLEAR_TIME("auto_clear_time"),
@@ -186,7 +192,8 @@ data class SeaState(
     val dropsOn: Boolean = true,
     val fastShip: Boolean = false,
     val autoMode: Boolean = false,
-    val gyroMode: Boolean = false,
+    val gyroMode: GyroMode = GyroMode.OFF,
+    val waveBob: Double = 0.0,
     val scenicMoon: Boolean = true,
     val camPitch: Double = 0.0,
     val scrollMode: WallpaperScrollMode = WallpaperScrollMode.FIXED,

@@ -13,6 +13,7 @@ import com.example.simulation.AtmosphereMath
 import com.example.simulation.ColorProfile
 import com.example.simulation.CustomPresetSlot
 import com.example.simulation.FpsStats
+import com.example.simulation.GyroMode
 import com.example.simulation.LighthouseMode
 import com.example.simulation.LighthouseStyle
 import com.example.simulation.MoonPathMode
@@ -134,10 +135,11 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     private val orientationController = OrientationController(appContext) { yawG, pitG, roll, tiltTx, tiltTy ->
-        if (_uiState.value.seaState.gyroMode) {
+        val mode = _uiState.value.seaState.gyroMode
+        if (mode != GyroMode.OFF) {
             renderer.yawG = yawG
-            renderer.pitG = pitG
-            renderer.roll = roll
+            renderer.pitG = if (mode == GyroMode.FULL) pitG else 0.0
+            renderer.roll = if (mode == GyroMode.FULL) roll else 0.0
             renderer.tiltTx = tiltTx
             renderer.tiltTy = tiltTy
         }
@@ -148,12 +150,10 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
             val saved = prefsRepo.preferencesFlow.first()
             timeRevision++
             qualityRevision++
-            val gyroEnabled = saved.gyroMode && orientationController.isAvailable
-            if (gyroEnabled) {
-                orientationController.setGyroEnabled(true)
+            val effectiveGyroMode = if (orientationController.isAvailable) saved.gyroMode else GyroMode.OFF
+            orientationController.setGyroMode(effectiveGyroMode)
+            if (effectiveGyroMode != GyroMode.OFF) {
                 orientationController.start()
-            } else {
-                orientationController.setGyroEnabled(false)
             }
             _uiState.update {
                 it.copy(
@@ -164,7 +164,8 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                         lat = saved.lat,
                         lon = saved.lon,
                         qualityMode = saved.qualityMode,
-                        gyroMode = gyroEnabled,
+                        gyroMode = effectiveGyroMode,
+                        waveBob = saved.waveBob,
                         wind = saved.wind,
                         cloud = saved.cloud,
                         cloudLow = saved.cloudLow,
@@ -250,7 +251,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onResume() {
         renderer.forceImmediateAtmosphereRefresh()
-        if (_uiState.value.seaState.gyroMode) {
+        if (_uiState.value.seaState.gyroMode != GyroMode.OFF) {
             orientationController.start()
         }
     }
@@ -442,36 +443,63 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onToggleGyro() {
-        if (!orientationController.isAvailable) {
+        val next = when (_uiState.value.seaState.gyroMode) {
+            GyroMode.OFF -> GyroMode.HORIZON
+            GyroMode.HORIZON -> GyroMode.FULL
+            GyroMode.FULL -> GyroMode.OFF
+        }
+        onSelectGyroMode(next)
+    }
+
+    fun onSelectGyroMode(mode: GyroMode) {
+        if (mode != GyroMode.OFF && !orientationController.isAvailable) {
             _uiState.update {
                 it.copy(statusMessage = appContext.getString(R.string.status_gyro_unavailable))
             }
             return
         }
-        val next = !_uiState.value.seaState.gyroMode
-        orientationController.setGyroEnabled(next)
-        if (next) {
-            orientationController.start()
-        } else {
-            orientationController.stop()
-            renderer.yawG = 0.0
-            renderer.pitG = 0.0
-            renderer.roll = 0.0
-            renderer.tiltTx = 0.0
-            renderer.tiltTy = 0.0
+        orientationController.setGyroMode(mode)
+        when (mode) {
+            GyroMode.OFF -> {
+                orientationController.stop()
+                renderer.yawG = 0.0
+                renderer.pitG = 0.0
+                renderer.roll = 0.0
+                renderer.tiltTx = 0.0
+                renderer.tiltTy = 0.0
+            }
+            GyroMode.HORIZON -> {
+                renderer.pitG = 0.0
+                renderer.roll = 0.0
+                renderer.tiltTx = 0.0
+                renderer.tiltTy = 0.0
+                orientationController.start()
+            }
+            GyroMode.FULL -> {
+                orientationController.start()
+            }
         }
         _uiState.update {
             it.copy(
-                seaState = it.seaState.copy(gyroMode = next),
-                statusMessage = if (next) {
-                    appContext.getString(R.string.status_gyro_active)
-                } else {
-                    ""
+                seaState = it.seaState.copy(gyroMode = mode),
+                statusMessage = when (mode) {
+                    GyroMode.OFF -> ""
+                    GyroMode.HORIZON -> appContext.getString(R.string.status_gyro_horizon)
+                    GyroMode.FULL -> appContext.getString(R.string.status_gyro_active)
                 },
             )
         }
         pushStateToRenderer()
         persistCurrentState(immediate = true)
+    }
+
+    fun onWaveBobChanged(intensity: Double) {
+        val clamped = intensity.coerceIn(0.0, 1.0)
+        _uiState.update {
+            it.copy(seaState = it.seaState.copy(waveBob = clamped))
+        }
+        pushStateToRenderer()
+        persistCurrentState(immediate = false)
     }
 
     fun onCallShip() {

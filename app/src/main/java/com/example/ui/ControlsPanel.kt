@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Sailing
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.ScreenRotation
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.WbTwilight
 import kotlin.math.abs
@@ -91,6 +93,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.simulation.AtmosphereMath
 import com.example.simulation.ColorProfile
+import com.example.simulation.GyroMode
 import com.example.simulation.LighthouseMode
 import com.example.simulation.LighthouseStyle
 import com.example.simulation.MoonPathMode
@@ -121,6 +124,8 @@ fun ControlsPanel(
     uiState: SeaUiState,
     onToggleAuto: () -> Unit,
     onToggleGyro: () -> Unit,
+    onSelectGyroMode: (GyroMode) -> Unit = {},
+    onWaveBobChanged: (Double) -> Unit = {},
     onCallShip: () -> Unit,
     onSetLiveWallpaper: () -> Unit,
     onFrameAllDay: () -> Unit,
@@ -361,7 +366,8 @@ fun ControlsPanel(
                             onSetLiveWallpaper = onSetLiveWallpaper,
                             onStartFramingHomeCenter = onStartFramingHomeCenter,
                             onCamChanged = onCamChanged,
-                            onToggleGyro = onToggleGyro,
+                            onSelectGyroMode = onSelectGyroMode,
+                            onWaveBobChanged = onWaveBobChanged,
                             onSelectScrollMode = onSelectScrollMode,
                             onScreenCountChanged = onScreenCountChanged,
                             onApplyDetectedScreenCount = onApplyDetectedScreenCount,
@@ -1171,7 +1177,8 @@ private fun WallpaperTabContent(
     onSetLiveWallpaper: () -> Unit,
     onStartFramingHomeCenter: () -> Unit,
     onCamChanged: (Double) -> Unit,
-    onToggleGyro: () -> Unit,
+    onSelectGyroMode: (GyroMode) -> Unit,
+    onWaveBobChanged: (Double) -> Unit,
     onSelectScrollMode: (WallpaperScrollMode) -> Unit,
     onScreenCountChanged: (Int) -> Unit,
     onApplyDetectedScreenCount: () -> Unit,
@@ -1213,7 +1220,7 @@ private fun WallpaperTabContent(
         )
     }
 
-    // 2. Camera & Gyro (always accessible regardless of scrollMode)
+    // 2. Camera, Gyro & Wave-bobbing
     Text(
         text = stringResource(R.string.section_camera_title),
         style = MaterialTheme.typography.labelLarge,
@@ -1255,55 +1262,176 @@ private fun WallpaperTabContent(
         testTag = "slider_cam",
     )
 
+    val gyroActive = s.gyroMode != GyroMode.OFF
     Surface(
-        onClick = onToggleGyro,
         shape = RoundedCornerShape(14.dp),
-        color = if (s.gyroMode) OceanBlue.copy(alpha = 0.22f) else ChipBackground,
+        color = if (gyroActive) OceanBlue.copy(alpha = 0.18f) else ChipBackground,
         border = BorderStroke(
             1.dp,
-            if (s.gyroMode) SkyCyan.copy(alpha = 0.6f) else GlassBorder,
+            if (gyroActive) SkyCyan.copy(alpha = 0.55f) else GlassBorder,
         ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("gyro_settings_row"),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(
-                imageVector = Icons.Rounded.ScreenRotation,
-                contentDescription = null,
-                tint = if (s.gyroMode) SkyCyan else SeaFoamInk.copy(alpha = 0.8f),
-                modifier = Modifier.size(20.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.label_gyro_setting),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = SeaFoamInk,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ScreenRotation,
+                    contentDescription = null,
+                    tint = if (gyroActive) SkyCyan else SeaFoamInk.copy(alpha = 0.8f),
+                    modifier = Modifier.size(20.dp),
                 )
-                Text(
-                    text = stringResource(R.string.desc_gyro_setting),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SeaFoamInk.copy(alpha = 0.7f),
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.label_gyro_setting),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = SeaFoamInk,
+                    )
+                    Text(
+                        text = stringResource(
+                            when (s.gyroMode) {
+                                GyroMode.OFF -> R.string.desc_gyro_off
+                                GyroMode.HORIZON -> R.string.desc_gyro_horizon
+                                GyroMode.FULL -> R.string.desc_gyro_full
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SeaFoamInk.copy(alpha = 0.74f),
+                    )
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PresetChip(
+                    label = stringResource(R.string.gyro_mode_off),
+                    selected = s.gyroMode == GyroMode.OFF,
+                    onClick = { onSelectGyroMode(GyroMode.OFF) },
+                    testTag = "gyro_mode_off",
+                )
+                PresetChip(
+                    label = stringResource(R.string.gyro_mode_horizon),
+                    selected = s.gyroMode == GyroMode.HORIZON,
+                    onClick = { onSelectGyroMode(GyroMode.HORIZON) },
+                    testTag = "gyro_mode_horizon",
+                )
+                PresetChip(
+                    label = stringResource(R.string.gyro_mode_full),
+                    selected = s.gyroMode == GyroMode.FULL,
+                    onClick = { onSelectGyroMode(GyroMode.FULL) },
+                    testTag = "gyro_mode_full",
                 )
             }
-            Switch(
-                checked = s.gyroMode,
-                onCheckedChange = { onToggleGyro() },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = OceanBlue,
-                    uncheckedThumbColor = SeaFoamInk.copy(alpha = 0.8f),
-                    uncheckedTrackColor = ChipBackground,
-                    uncheckedBorderColor = GlassBorder,
-                ),
-                modifier = Modifier.testTag("gyro_settings_switch"),
+        }
+    }
+
+    val bobPct = (s.waveBob * 100.0).roundToInt()
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (bobPct > 0) OceanBlue.copy(alpha = 0.16f) else ChipBackground,
+        border = BorderStroke(
+            1.dp,
+            if (bobPct > 0) SkyCyan.copy(alpha = 0.48f) else GlassBorder,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("wave_bob_card"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Waves,
+                        contentDescription = null,
+                        tint = if (bobPct > 0) SkyCyan else SeaFoamInk.copy(alpha = 0.8f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.label_wave_bob),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = SeaFoamInk,
+                    )
+                }
+                Text(
+                    text = if (bobPct == 0) stringResource(R.string.wave_bob_off) else "$bobPct%",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (bobPct > 0) SkyCyan else SeaFoamInk.copy(alpha = 0.72f),
+                )
+            }
+            Text(
+                text = stringResource(R.string.desc_wave_bob),
+                style = MaterialTheme.typography.bodySmall,
+                color = SeaFoamInk.copy(alpha = 0.72f),
             )
+            Slider(
+                value = s.waveBob.toFloat(),
+                onValueChange = { onWaveBobChanged(it.toDouble()) },
+                valueRange = 0f..1f,
+                colors = SliderDefaults.colors(
+                    thumbColor = SunAmber,
+                    activeTrackColor = OceanBlue,
+                    inactiveTrackColor = ChipBackground,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .testTag("slider_wave_bob"),
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PresetChip(
+                    label = stringResource(R.string.wave_bob_off),
+                    selected = bobPct == 0,
+                    onClick = { onWaveBobChanged(0.0) },
+                    testTag = "wave_bob_off",
+                )
+                PresetChip(
+                    label = stringResource(R.string.wave_bob_light),
+                    selected = bobPct in 1..45,
+                    onClick = { onWaveBobChanged(0.35) },
+                    testTag = "wave_bob_light",
+                )
+                PresetChip(
+                    label = stringResource(R.string.wave_bob_medium),
+                    selected = bobPct in 46..79,
+                    onClick = { onWaveBobChanged(0.65) },
+                    testTag = "wave_bob_medium",
+                )
+                PresetChip(
+                    label = stringResource(R.string.wave_bob_strong),
+                    selected = bobPct >= 80,
+                    onClick = { onWaveBobChanged(1.0) },
+                    testTag = "wave_bob_strong",
+                )
+            }
         }
     }
 
@@ -1778,19 +1906,19 @@ private fun ShipsTabContent(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        ActionPillChip(
-            label = stringResource(R.string.action_call_ship),
-            icon = Icons.Rounded.Sailing,
-            selected = false,
-            onClick = onCallShip,
-            testTag = "ships_call_ship_button",
-        )
         ToggleChip(
             label = stringResource(R.string.toggle_ship),
             icon = Icons.Rounded.Sailing,
             checked = s.shipOn,
             onCheckedChange = onToggleShip,
             testTag = "ships_toggle_ship",
+        )
+        ActionPillChip(
+            label = stringResource(R.string.action_call_ship),
+            icon = Icons.Rounded.PlayArrow,
+            selected = false,
+            onClick = onCallShip,
+            testTag = "ships_call_ship_button",
         )
         ToggleChip(
             label = stringResource(R.string.toggle_fast_ship),

@@ -609,6 +609,7 @@ export class VingilotRenderer {
     effectiveTiltY: number;
     pit: number;
     rollWave: number;
+    camY: number;
     timeSec: number;
     wind: number;
     fog: number;
@@ -634,12 +635,10 @@ export class VingilotRenderer {
       return { hasShip: false, shipTex: this.shipTex, waterlineV: 0.5, reflectAlpha: 0 };
     }
 
-    const sw3 = opts.wind * opts.wind * opts.wind;
-    const camY = 4.5 + Math.sin(opts.timeSec * 0.6) * 0.7 * sw3;
     this.buildSeaVpMatrix(
       opts.screenW,
       opts.screenH,
-      camY,
+      opts.camY,
       opts.effectiveTiltX,
       opts.effectiveTiltY,
       opts.pit,
@@ -710,7 +709,7 @@ export class VingilotRenderer {
     gl.uniformMatrix4fv(this.uLoc.uVP, false, this.vpMat);
     gl.uniform1f(this.uLoc.uTime, opts.timeSec);
     gl.uniform1f(this.uLoc.uWindStrength, clamp(opts.wind, 0, 1));
-    gl.uniform3f(this.uLoc.uCameraPos, 0, camY, 0);
+    gl.uniform3f(this.uLoc.uCameraPos, 0, opts.camY, 0);
 
     const { params, ambientColor } = opts;
     gl.uniform3f(this.uLoc.uSunDir, params.sun[0], params.sun[1], params.sun[2]);

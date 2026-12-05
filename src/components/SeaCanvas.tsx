@@ -79,7 +79,7 @@ export function SeaCanvas({
     const handleOri = (e: DeviceOrientationEvent) => {
       const s = stateRef.current;
       if (e.gamma == null || e.beta == null) return;
-      if (!s.gyroMode) {
+      if (s.gyroMode === 'off') {
         tiltTargetRef.current.tx = clamp(e.gamma / 35, -1, 1);
         tiltTargetRef.current.ty = clamp((e.beta - 50) / 35, -1, 1);
         return;
@@ -96,8 +96,13 @@ export function SeaCanvas({
       if (gyroRef.current.head0 === null) gyroRef.current.head0 = hd;
       const tg = wrapDeg(hd - gyroRef.current.head0);
       gyroRef.current.yawG += wrapDeg(tg - gyroRef.current.yawG) * 0.18;
-      gyroRef.current.pitG += (clamp(Math.asin(clamp(Up, -1, 1)) / D, -35, 35) - gyroRef.current.pitG) * 0.18;
-      gyroRef.current.roll += ((Math.abs(b) > 0.7 ? -e.gamma : 0) - gyroRef.current.roll) * 0.18;
+      if (s.gyroMode === 'full') {
+        gyroRef.current.pitG += (clamp(Math.asin(clamp(Up, -1, 1)) / D, -35, 35) - gyroRef.current.pitG) * 0.18;
+        gyroRef.current.roll += ((Math.abs(b) > 0.7 ? -e.gamma : 0) - gyroRef.current.roll) * 0.18;
+      } else {
+        gyroRef.current.pitG = 0;
+        gyroRef.current.roll = 0;
+      }
     };
 
     window.addEventListener('deviceorientation', handleOri);
@@ -105,8 +110,11 @@ export function SeaCanvas({
   }, []);
 
   useEffect(() => {
-    if (!seaState.gyroMode) {
+    if (seaState.gyroMode === 'off') {
       gyroRef.current = { yawG: 0, pitG: 0, roll: 0, head0: null };
+    } else if (seaState.gyroMode === 'horizon') {
+      gyroRef.current.pitG = 0;
+      gyroRef.current.roll = 0;
     }
   }, [seaState.gyroMode]);
 
@@ -401,7 +409,7 @@ export function SeaCanvas({
         const camEff = (((stateRef.current.cam + gyroRef.current.yawG + exploreRef.current.yaw) % 360) + 360) % 360;
         const singleOpt =
           stateRef.current.scrollMode === 'fixed' &&
-          !stateRef.current.gyroMode &&
+          stateRef.current.gyroMode === 'off' &&
           Math.abs(wrapDeg(exploreRef.current.yaw)) < 2.0;
         activeHalfAz = singleOpt ? computeSingleScreenLutHalfAz(cv.width, cv.height) : 1.6;
         updateSceneParams(performance.now(), true, camEff, activeHalfAz);
@@ -462,7 +470,7 @@ export function SeaCanvas({
 
       const camEff = (((s.cam + gyroRef.current.yawG + exploreRef.current.yaw) % 360) + 360) % 360;
       const singleScreenActive =
-        s.scrollMode === 'fixed' && !s.gyroMode && Math.abs(wrapDeg(exploreRef.current.yaw)) < 2.0;
+        s.scrollMode === 'fixed' && s.gyroMode === 'off' && Math.abs(wrapDeg(exploreRef.current.yaw)) < 2.0;
       activeHalfAz = singleScreenActive ? computeSingleScreenLutHalfAz(cv.width, cv.height) : 1.6;
 
       const sunPathKey = `${s.sunPathMode}:${s.sunsetWaterPos.toFixed(3)}:${s.moonPathMode}:${s.moonWaterPos.toFixed(3)}`;
@@ -545,12 +553,25 @@ export function SeaCanvas({
         ship = spawnShip(false, s.fastShip, pickShipId(s.shipRotationMode, s.selectedShipId), s.wind);
       }
 
-      const effTx = s.gyroMode ? 0 : tilt.x;
-      const effTy = s.gyroMode ? 0 : tilt.y;
-      const pit = (clamp(gyroRef.current.pitG + s.camPitch + exploreRef.current.pitch, -35, 35) * Math.PI) / 180;
-      const rollWave =
-        Math.sin(timeSec * 0.45) * 0.04 * s.wind * s.wind * s.wind +
-        (gyroRef.current.roll * Math.PI) / 180;
+      const gyroActive = s.gyroMode !== 'off';
+      const effTx = gyroActive ? 0 : tilt.x;
+      const effTy = gyroActive ? 0 : tilt.y;
+      const gyroPitDeg = s.gyroMode === 'full' ? gyroRef.current.pitG : 0;
+      const gyroRollDeg = s.gyroMode === 'full' ? gyroRef.current.roll : 0;
+
+      const windClamped = clamp(s.wind, 0, 1);
+      const bobIntensity = clamp(s.waveBob ?? 0, 0, 1);
+      const windFactor = 0.35 + 0.65 * windClamped;
+      const bobAmp = bobIntensity * windFactor;
+      const bobFreq = 0.72 + 0.38 * windClamped;
+      const bobPhase = timeSec * bobFreq;
+      const bobY = (Math.sin(bobPhase * 0.62) * 0.75 + Math.sin(bobPhase * 1.13 + 0.8) * 0.25) * 0.55 * bobAmp;
+      const bobPitchRad = (Math.sin(bobPhase * 0.51 + 1.1) * 0.72 + Math.cos(bobPhase * 0.92) * 0.28) * 0.026 * bobAmp;
+      const bobRollRad = (Math.sin(bobPhase * 0.43 + 0.4) * 0.78 + Math.sin(bobPhase * 0.87 + 2.1) * 0.22) * 0.048 * bobAmp;
+
+      const D = Math.PI / 180;
+      const pit = clamp(clamp(gyroPitDeg + s.camPitch + exploreRef.current.pitch, -35, 35) * D + bobPitchRad, -36 * D, 36 * D);
+      const rollWave = gyroRollDeg * D + bobRollRad;
 
       const hasOvObjects = (ship !== null && s.shipOn && ship.z > 14) || s.birdsOn;
       if ((hasOvObjects || !ovClearedEmpty) && ovCtx && ovTex) {
@@ -560,7 +581,7 @@ export function SeaCanvas({
             ovCtx,
             ovCanvas.width,
             ovCanvas.height,
-            { tx: effTx, ty: effTy, pit, rl: rollWave },
+            { tx: effTx, ty: effTy, pit, rl: rollWave, bobY },
             lightModel,
             ship,
             s.shipOn,
@@ -593,6 +614,7 @@ export function SeaCanvas({
             effectiveTiltY: effTy,
             pit,
             rollWave,
+            camY: 4.5 + bobY,
             timeSec,
             wind: s.wind,
             fog: s.fog,
@@ -641,7 +663,7 @@ export function SeaCanvas({
       gl.uniform1f(u1.uVivid, s.colorProfile === 'vivid' ? 1 : 0);
       gl.uniform1f(u1.uSunsetStr, p.sunsetStrength);
       gl.uniform3fv(u1.uObj, p.obj);
-      gl.uniform3f(u1.uLook, pit, (gyroRef.current.roll * Math.PI) / 180, 0);
+      gl.uniform3f(u1.uLook, pit, rollWave, bobY);
       gl.uniform4f(
         u1.uLH,
         p.lh,
@@ -761,7 +783,7 @@ export function SeaCanvas({
             const dy = e.clientY - dragRef.current.y;
             dragRef.current = { x: e.clientX, y: e.clientY };
             callbacksRef.current.onDragLook(dx, dy);
-          } else if (!stateRef.current.gyroMode) {
+          } else if (stateRef.current.gyroMode === 'off') {
             tiltTargetRef.current.tx = (e.clientX / window.innerWidth - 0.5) * 1.4;
             tiltTargetRef.current.ty = (e.clientY / window.innerHeight - 0.5) * 1.4;
           }

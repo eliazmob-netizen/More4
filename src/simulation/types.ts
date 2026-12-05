@@ -9,6 +9,7 @@ export type ShipQuality = 'auto' | 'low' | 'good' | 'best';
 export type WallpaperScrollMode = 'fixed' | 'panorama';
 export type SunPathMode = 'natural' | 'anchored';
 export type MoonPathMode = 'natural' | 'anchored';
+export type GyroMode = 'off' | 'horizon' | 'full';
 
 export type PresetId =
   | 'auto_full'
@@ -114,7 +115,8 @@ export interface SeaState {
   dropsOn: boolean;
   fastShip: boolean;
   autoMode: boolean;
-  gyroMode: boolean;
+  gyroMode: GyroMode;
+  waveBob: number;
   scenicMoon: boolean;
   nightShade: number;
   scrollMode: WallpaperScrollMode;

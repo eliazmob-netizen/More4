@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.simulation.ColorProfile
 import com.example.simulation.CustomPresetSlot
+import com.example.simulation.GyroMode
 import com.example.simulation.LighthouseMode
 import com.example.simulation.LighthouseStyle
 import com.example.simulation.MoonPathMode
@@ -35,7 +36,8 @@ data class SavedPreferences(
     val lat: Double = 55.75,
     val lon: Double = 37.62,
     val qualityMode: QualityMode = QualityMode.AUTO,
-    val gyroMode: Boolean = false,
+    val gyroMode: GyroMode = GyroMode.OFF,
+    val waveBob: Double = 0.0,
     val wind: Double = 0.22,
     val cloud: Double = 0.30,
     val cloudLow: Double = 0.25,
@@ -93,6 +95,8 @@ class PreferencesRepository(private val context: Context) {
         val LON = doublePreferencesKey("sea_lon")
         val QUALITY = stringPreferencesKey("sea_quality")
         val GYRO_MODE = booleanPreferencesKey("sea_gyro")
+        val GYRO_TYPE = stringPreferencesKey("sea_gyro_mode")
+        val WAVE_BOB = doublePreferencesKey("sea_wave_bob")
         val WIND = doublePreferencesKey("sea_wind")
         val CLOUD = doublePreferencesKey("sea_cloud")
         val CLOUD_LOW = doublePreferencesKey("sea_cloud_low")
@@ -184,12 +188,16 @@ class PreferencesRepository(private val context: Context) {
             MoonPathMode.entries.firstOrNull { it.name == raw }
         } ?: MoonPathMode.ANCHORED
         val customSlots = decodeCustomSlots(prefs[Keys.CUSTOM_SLOTS_JSON])
+        val gyroMode = prefs[Keys.GYRO_TYPE]?.let { raw ->
+            GyroMode.entries.firstOrNull { it.name == raw }
+        } ?: if (prefs[Keys.GYRO_MODE] == true) GyroMode.FULL else GyroMode.OFF
         SavedPreferences(
             autoMode = prefs[Keys.AUTO_MODE] ?: false,
             lat = prefs[Keys.LAT] ?: 55.75,
             lon = prefs[Keys.LON] ?: 37.62,
             qualityMode = quality,
-            gyroMode = prefs[Keys.GYRO_MODE] ?: false,
+            gyroMode = gyroMode,
+            waveBob = (prefs[Keys.WAVE_BOB] ?: 0.0).coerceIn(0.0, 1.0),
             wind = prefs[Keys.WIND] ?: 0.22,
             cloud = prefs[Keys.CLOUD] ?: 0.30,
             cloudLow = prefs[Keys.CLOUD_LOW] ?: 0.25,
@@ -266,7 +274,9 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.LAT] = state.lat
             prefs[Keys.LON] = state.lon
             prefs[Keys.QUALITY] = state.qualityMode.name
-            prefs[Keys.GYRO_MODE] = state.gyroMode
+            prefs[Keys.GYRO_MODE] = state.gyroMode != GyroMode.OFF
+            prefs[Keys.GYRO_TYPE] = state.gyroMode.name
+            prefs[Keys.WAVE_BOB] = state.waveBob.coerceIn(0.0, 1.0)
             prefs[Keys.WIND] = state.wind
             prefs[Keys.CLOUD] = state.cloud
             prefs[Keys.CLOUD_LOW] = state.cloudLow
@@ -391,7 +401,9 @@ class PreferencesRepository(private val context: Context) {
                 put("dropsOn", state.dropsOn)
                 put("fastShip", state.fastShip)
                 put("autoMode", state.autoMode)
-                put("gyroMode", state.gyroMode)
+                put("gyroMode", state.gyroMode != GyroMode.OFF)
+                put("gyroType", state.gyroMode.name)
+                put("waveBob", state.waveBob.coerceIn(0.0, 1.0))
                 put("scenicMoon", state.scenicMoon)
                 put("nightShade", state.nightShade)
                 put("scrollMode", state.scrollMode.name)
@@ -441,7 +453,16 @@ class PreferencesRepository(private val context: Context) {
                     dropsOn = o.optBoolean("dropsOn", base.dropsOn),
                     fastShip = o.optBoolean("fastShip", base.fastShip),
                     autoMode = o.optBoolean("autoMode", base.autoMode),
-                    gyroMode = o.optBoolean("gyroMode", base.gyroMode),
+                    gyroMode = run {
+                        val raw = o.optString("gyroType", "")
+                        GyroMode.entries.firstOrNull { it.name == raw }
+                            ?: if (o.has("gyroMode")) {
+                                if (o.optBoolean("gyroMode", false)) GyroMode.FULL else GyroMode.OFF
+                            } else {
+                                base.gyroMode
+                            }
+                    },
+                    waveBob = o.optDouble("waveBob", base.waveBob).coerceIn(0.0, 1.0),
                     scenicMoon = o.optBoolean("scenicMoon", base.scenicMoon),
                     nightShade = o.optDouble("nightShade", base.nightShade).coerceIn(-0.6, 0.8),
                     scrollMode = WallpaperScrollMode.entries.firstOrNull { it.name == o.optString("scrollMode") } ?: base.scrollMode,

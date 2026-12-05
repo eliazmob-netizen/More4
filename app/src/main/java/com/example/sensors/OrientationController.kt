@@ -6,6 +6,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import com.example.simulation.AtmosphereMath
+import com.example.simulation.GyroMode
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
@@ -49,7 +50,7 @@ class OrientationController(
     private var gyroPitchAccum = 0.0
     private var gyroRollAccum = 0.0
 
-    private var gyroActive = false
+    private var gyroMode: GyroMode = GyroMode.OFF
     private var head0: Double? = null
     private var yawG = 0.0
     private var pitG = 0.0
@@ -60,21 +61,32 @@ class OrientationController(
     val isAvailable: Boolean
         get() = activeFusionSensor != null || gyroSensor != null || accelSensor != null
 
-    fun setGyroEnabled(enabled: Boolean) {
-        gyroActive = enabled
+    fun setGyroMode(mode: GyroMode) {
+        val wasOff = gyroMode == GyroMode.OFF
+        gyroMode = mode
         lastGyroNs = 0L
-        gyroYawAccum = 0.0
-        gyroPitchAccum = 0.0
-        gyroRollAccum = 0.0
-        if (enabled) {
+        if (mode == GyroMode.OFF) {
+            gyroYawAccum = 0.0
+            gyroPitchAccum = 0.0
+            gyroRollAccum = 0.0
             head0 = null
-            yawG = 0.0
-            tiltTx = 0.0
-            tiltTy = 0.0
-        } else {
             yawG = 0.0
             pitG = 0.0
             roll = 0.0
+        } else {
+            if (wasOff) {
+                gyroYawAccum = 0.0
+                head0 = null
+                yawG = 0.0
+            }
+            if (mode == GyroMode.HORIZON) {
+                gyroPitchAccum = 0.0
+                gyroRollAccum = 0.0
+                pitG = 0.0
+                roll = 0.0
+            }
+            tiltTx = 0.0
+            tiltTy = 0.0
         }
         onSensorUpdate(yawG, pitG, roll, tiltTx, tiltTy)
     }
@@ -141,10 +153,15 @@ class OrientationController(
             gyroPitchAccum = AtmosphereMath.clamp(gyroPitchAccum + Math.toDegrees(wx * dt), -35.0, 35.0)
             gyroRollAccum = AtmosphereMath.clamp(gyroRollAccum - Math.toDegrees(wz * dt), -35.0, 35.0)
 
-            if (gyroActive) {
+            if (gyroMode != GyroMode.OFF) {
                 yawG += AtmosphereMath.wrapDeg(gyroYawAccum - yawG) * 0.35
-                pitG += (gyroPitchAccum - pitG) * 0.35
-                roll += (gyroRollAccum - roll) * 0.25
+                if (gyroMode == GyroMode.FULL) {
+                    pitG += (gyroPitchAccum - pitG) * 0.35
+                    roll += (gyroRollAccum - roll) * 0.25
+                } else {
+                    pitG = 0.0
+                    roll = 0.0
+                }
                 tiltTx = 0.0
                 tiltTy = 0.0
                 onSensorUpdate(yawG, pitG, roll, tiltTx, tiltTy)
@@ -162,14 +179,19 @@ class OrientationController(
         val ny = ay / norm
         val nz = az / norm
 
-        if (gyroActive) {
+        if (gyroMode != GyroMode.OFF) {
             if (gyroSensor == null) {
                 // Tilt-based look fallback when only accelerometer is present
                 val pitchDeg = AtmosphereMath.clamp(Math.toDegrees(asin((-nz).coerceIn(-1.0, 1.0))), -35.0, 35.0)
                 val rollDeg = AtmosphereMath.clamp(Math.toDegrees(atan2(nx, ny)), -35.0, 35.0)
                 yawG = AtmosphereMath.wrapDeg(yawG - nx * 1.8)
-                pitG += (pitchDeg - pitG) * 0.18
-                roll += (rollDeg - roll) * 0.18
+                if (gyroMode == GyroMode.FULL) {
+                    pitG += (pitchDeg - pitG) * 0.18
+                    roll += (rollDeg - roll) * 0.18
+                } else {
+                    pitG = 0.0
+                    roll = 0.0
+                }
                 tiltTx = 0.0
                 tiltTy = 0.0
                 onSensorUpdate(yawG, pitG, roll, tiltTx, tiltTy)
@@ -196,13 +218,18 @@ class OrientationController(
         val tiltGamma = Math.toDegrees(asin(AtmosphereMath.clamp(rMatrix[6].toDouble(), -1.0, 1.0)))
         val tiltBeta = Math.toDegrees(asin(AtmosphereMath.clamp(rMatrix[8].toDouble(), -1.0, 1.0)))
 
-        if (gyroActive) {
+        if (gyroMode != GyroMode.OFF) {
             if (head0 == null) head0 = headingDeg
             val tg = AtmosphereMath.wrapDeg(headingDeg - (head0 ?: headingDeg))
             yawG += AtmosphereMath.wrapDeg(tg - yawG) * 0.25
-            pitG += (pitchDeg - pitG) * 0.25
-            val targetRoll = if (abs(rMatrix[7]) > 0.35f) rawRollDeg.coerceIn(-35.0, 35.0) else 0.0
-            roll += (targetRoll - roll) * 0.22
+            if (gyroMode == GyroMode.FULL) {
+                pitG += (pitchDeg - pitG) * 0.25
+                val targetRoll = if (abs(rMatrix[7]) > 0.35f) rawRollDeg.coerceIn(-35.0, 35.0) else 0.0
+                roll += (targetRoll - roll) * 0.22
+            } else {
+                pitG = 0.0
+                roll = 0.0
+            }
             tiltTx = 0.0
             tiltTy = 0.0
         } else {

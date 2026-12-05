@@ -40,6 +40,7 @@ class OverlayCanvasRenderer {
         val ty: Double,
         val pit: Double,
         val rl: Double,
+        val bobY: Double = 0.0,
     )
 
     private class Basis(val f: DoubleArray, val r: DoubleArray, val u: DoubleArray)
@@ -101,7 +102,7 @@ class OverlayCanvasRenderer {
         fun proj(x: Double, y: Double, z: Double): DoubleArray {
             val safeZ = max(z, 2.0)
             val u = 1.15 * x / safeZ - view.tx * 0.12
-            val v = 1.15 * y / safeZ + 0.10 - view.ty * 0.12 - tanPit
+            val v = 1.15 * (y - view.bobY) / safeZ + 0.10 - view.ty * 0.12 - tanPit
             return doubleArrayOf(
                 wF * 0.5 + (u * cRl + v * sRl) * normBase,
                 hF * 0.5 - (-u * sRl + v * cRl) * normBase,

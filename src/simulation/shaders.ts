@@ -721,9 +721,8 @@ vec3 filmicTone(vec3 x) {
 void main() {
   float normBase = max(uNormBase, 2.0);
   vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / normBase;
-  float sw = uWind * uWind * uWind;
-  vec3 ro = vec3(0.0, 4.5 + sin(uTime * 0.6) * 0.7 * sw, 0.0);
-  float rl = sin(uTime * 0.45) * 0.04 * sw + uLook.y;
+  vec3 ro = vec3(0.0, 4.5 + uLook.z, 0.0);
+  float rl = uLook.y;
   vec2 uv2 = vec2(uv.x * cos(rl) - uv.y * sin(rl), uv.x * sin(rl) + uv.y * cos(rl));
   vec3 rd = normalize(vec3(uv2.x + uTilt.x * 0.12, uv2.y + uTilt.y * 0.12 - 0.10 + tan(uLook.x) * 1.15, 1.15));
 

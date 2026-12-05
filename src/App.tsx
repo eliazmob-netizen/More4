@@ -25,6 +25,7 @@ import {
 import type {
   CustomPresetSlot,
   FpsStats,
+  GyroMode,
   PresetId,
   SeaState,
   SunsetMode,
@@ -88,6 +89,7 @@ function buildPresetSnapshot(state: SeaState): Partial<SeaState> {
     fastShip: state.fastShip,
     autoMode: state.autoMode,
     gyroMode: state.gyroMode,
+    waveBob: state.waveBob,
     scenicMoon: state.scenicMoon,
     nightShade: state.nightShade,
     scrollMode: state.scrollMode,
@@ -104,6 +106,18 @@ function buildPresetSnapshot(state: SeaState): Partial<SeaState> {
     shipRotationMode: state.shipRotationMode,
     shipQuality: state.shipQuality,
   };
+}
+
+function normalizeGyroMode(raw: unknown, fallback: GyroMode = 'off'): GyroMode {
+  if (raw === 'horizon' || raw === 'full' || raw === 'off') return raw;
+  if (raw === true) return 'full';
+  if (raw === false) return 'off';
+  return fallback;
+}
+
+function normalizeWaveBob(raw: unknown, fallback = 0): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
+  return clamp(raw, 0, 1);
 }
 
 function loadLegacyShipPrefs(): Pick<SeaState, 'selectedShipId' | 'shipRotationMode' | 'shipQuality'> {
@@ -183,7 +197,8 @@ function createInitialBundle(): {
     dropsOn: true,
     fastShip: false,
     autoMode: false,
-    gyroMode: false,
+    gyroMode: 'off',
+    waveBob: 0,
     scenicMoon: true,
     nightShade: 0,
     scrollMode: 'fixed',
@@ -216,7 +231,11 @@ function createInitialBundle(): {
         customSlots = parsed.customSlots;
       }
       if (parsed.seaState) {
-        Object.assign(baseState, parsed.seaState, { doy });
+        Object.assign(baseState, parsed.seaState, {
+          doy,
+          gyroMode: normalizeGyroMode(parsed.seaState.gyroMode, baseState.gyroMode),
+          waveBob: normalizeWaveBob(parsed.seaState.waveBob, baseState.waveBob),
+        });
       }
     }
   } catch {
@@ -734,6 +753,8 @@ export default function App() {
         setSeaState((prev) => ({
           ...prev,
           ...slot.snapshot,
+          gyroMode: normalizeGyroMode(slot.snapshot?.gyroMode, prev.gyroMode),
+          waveBob: normalizeWaveBob(slot.snapshot?.waveBob, prev.waveBob),
           doy: doyNow(),
         }));
         setTimeRevision((r) => r + 1);
@@ -1064,9 +1085,22 @@ export default function App() {
           setSeaState((prev) => ({ ...prev, shipOn: true }));
           setSpawnShipRequest((s) => s + 1);
         }}
-        onToggleGyro={() =>
-          setSeaState((prev) => ({ ...prev, gyroMode: !prev.gyroMode }))
-        }
+        onSelectGyroMode={async (mode: GyroMode) => {
+          if (mode !== 'off') {
+            const devOri = window.DeviceOrientationEvent as unknown as {
+              requestPermission?: () => Promise<'granted' | 'denied'>;
+            };
+            if (typeof devOri?.requestPermission === 'function') {
+              try {
+                const res = await devOri.requestPermission();
+                if (res !== 'granted') return;
+              } catch {
+                // ignore permission error on browsers without prompt
+              }
+            }
+          }
+          setSeaState((prev) => ({ ...prev, gyroMode: mode }));
+        }}
         onUpdateState={handleUpdateState}
         onCityQueryChange={setCityQuery}
         onSearchCity={handleSearchCity}

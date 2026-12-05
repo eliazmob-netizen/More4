@@ -19,6 +19,7 @@ import com.example.data.SavedPreferences
 import com.example.data.WeatherRepository
 import com.example.sensors.OrientationController
 import com.example.simulation.AtmosphereMath
+import com.example.simulation.GyroMode
 import com.example.simulation.SeaRenderer
 import com.example.simulation.SeaState
 import com.example.simulation.SunPathMode
@@ -110,10 +111,10 @@ class SeaWallpaperService : WallpaperService() {
         )
 
         private val orientationController = OrientationController(applicationContext) { yawG, pitG, roll, tiltTx, tiltTy ->
-            if (currentState.gyroMode) {
+            if (currentState.gyroMode != GyroMode.OFF) {
                 renderer.yawG = yawG
-                renderer.pitG = pitG
-                renderer.roll = roll
+                renderer.pitG = if (currentState.gyroMode == GyroMode.FULL) pitG else 0.0
+                renderer.roll = if (currentState.gyroMode == GyroMode.FULL) roll else 0.0
                 renderer.tiltTx = tiltTx
                 renderer.tiltTy = tiltTy
             }
@@ -200,10 +201,10 @@ class SeaWallpaperService : WallpaperService() {
                 timeRevision++
             }
 
-            val gyroEnabled = saved.gyroMode && orientationController.isAvailable
+            val effectiveGyroMode = if (orientationController.isAvailable) saved.gyroMode else GyroMode.OFF
             if (prev == null || prev.gyroMode != saved.gyroMode) {
-                orientationController.setGyroEnabled(gyroEnabled)
-                if (gyroEnabled && isEngineVisible) {
+                orientationController.setGyroMode(effectiveGyroMode)
+                if (effectiveGyroMode != GyroMode.OFF && isEngineVisible) {
                     orientationController.start()
                 } else {
                     orientationController.stop()
@@ -230,7 +231,8 @@ class SeaWallpaperService : WallpaperService() {
                     lat = saved.lat,
                     lon = saved.lon,
                     qualityMode = saved.qualityMode,
-                    gyroMode = gyroEnabled,
+                    gyroMode = effectiveGyroMode,
+                    waveBob = saved.waveBob,
                     cam = saved.cam,
                     camPitch = saved.camPitch,
                     lhOn = saved.lhOn,
@@ -273,7 +275,8 @@ class SeaWallpaperService : WallpaperService() {
                     lat = saved.lat,
                     lon = saved.lon,
                     qualityMode = saved.qualityMode,
-                    gyroMode = gyroEnabled,
+                    gyroMode = effectiveGyroMode,
+                    waveBob = saved.waveBob,
                     wind = saved.wind,
                     cloud = saved.cloud,
                     cloudLow = saved.cloudLow,
@@ -484,7 +487,7 @@ class SeaWallpaperService : WallpaperService() {
             if (visible) {
                 renderer.forceImmediateAtmosphereRefresh()
                 glThread?.setPaused(false)
-                if (currentState.gyroMode) {
+                if (currentState.gyroMode != GyroMode.OFF) {
                     orientationController.start()
                 }
                 val now = SystemClock.elapsedRealtime()

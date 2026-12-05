@@ -77,6 +77,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.simulation.GyroMode
 import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.OceanAbyss
@@ -259,7 +260,7 @@ fun SeaScreen(
                 }
             }
 
-            val gyroActive = uiState.seaState.gyroMode
+            val gyroMode = uiState.seaState.gyroMode
             Surface(
                 modifier = Modifier
                     .size(48.dp)
@@ -268,14 +269,29 @@ fun SeaScreen(
                     }
                     .testTag("quick_gyro_button"),
                 shape = CircleShape,
-                color = if (gyroActive) OceanBlue else GlassSurface,
-                border = BorderStroke(1.dp, if (gyroActive) OceanBlue else GlassBorder),
+                color = when (gyroMode) {
+                    GyroMode.OFF -> GlassSurface
+                    GyroMode.HORIZON -> SkyCyan.copy(alpha = 0.28f)
+                    GyroMode.FULL -> OceanBlue
+                },
+                border = BorderStroke(
+                    1.dp,
+                    when (gyroMode) {
+                        GyroMode.OFF -> GlassBorder
+                        GyroMode.HORIZON -> SkyCyan
+                        GyroMode.FULL -> OceanBlue
+                    },
+                ),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.ScreenRotation,
                         contentDescription = stringResource(R.string.action_gyro),
-                        tint = if (gyroActive) Color.White else SeaFoamInk,
+                        tint = when (gyroMode) {
+                            GyroMode.OFF -> SeaFoamInk
+                            GyroMode.HORIZON -> SkyCyan
+                            GyroMode.FULL -> Color.White
+                        },
                         modifier = Modifier.size(21.dp),
                     )
                 }
@@ -418,6 +434,8 @@ fun SeaScreen(
                     }
                 },
                 onToggleGyro = viewModel::onToggleGyro,
+                onSelectGyroMode = viewModel::onSelectGyroMode,
+                onWaveBobChanged = viewModel::onWaveBobChanged,
                 onCallShip = viewModel::onCallShip,
                 onSetLiveWallpaper = {
                     wallpaperStatus = readWallpaperPlacementStatus(context)

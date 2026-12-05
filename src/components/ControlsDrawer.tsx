@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  Anchor,
   BookOpen,
   CloudMoon,
   Compass,
@@ -9,6 +8,7 @@ import {
   Lightbulb,
   Minus,
   Moon,
+  Play,
   Plus,
   RefreshCw,
   Search,
@@ -16,6 +16,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Sunset,
+  Waves,
   X,
 } from 'lucide-react';
 import { formatHours } from '../simulation/atmosphere';
@@ -24,6 +25,7 @@ import {
   SHIP_CATALOG,
   type ColorProfile,
   type FpsStats,
+  type GyroMode,
   type LighthouseMode,
   type LighthouseStyle,
   type QualityMode,
@@ -79,7 +81,7 @@ interface ControlsDrawerProps {
   onSelectWeatherPreset: (preset: WeatherPreset) => void;
   onSelectRainbow: () => void;
   onCallShip: () => void;
-  onToggleGyro: () => void;
+  onSelectGyroMode: (mode: GyroMode) => void;
   onUpdateState: (patch: Partial<SeaState>, bumpTime?: boolean) => void;
   onCityQueryChange: (q: string) => void;
   onSearchCity: () => void;
@@ -152,7 +154,7 @@ export function ControlsDrawer({
   onSelectWeatherPreset,
   onSelectRainbow,
   onCallShip,
-  onToggleGyro,
+  onSelectGyroMode,
   onUpdateState,
   onCityQueryChange,
   onSearchCity,
@@ -873,23 +875,23 @@ export function ControlsDrawer({
                 <div className={mainSectionClass}>
                   <span className={`block ${mainHeadingClass}`}>Управление и чередование</span>
                   <div className="flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={onCallShip}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/16 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/16 whitespace-nowrap"
-                    >
-                      <Anchor className="h-3.5 w-3.5 text-amber-400" />
-                      <span>Вызвать корабль</span>
-                    </button>
-                    <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-200">
+                    <label className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-100">
                       <input
                         type="checkbox"
                         checked={seaState.shipOn}
                         onChange={(e) => onUpdateState({ shipOn: e.target.checked })}
                         className="accent-amber-500"
                       />
-                      <span>Корабль</span>
+                      <span>Показывать корабли</span>
                     </label>
+                    <button
+                      type="button"
+                      onClick={onCallShip}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300/35 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-100 hover:bg-amber-500/25 whitespace-nowrap"
+                    >
+                      <Play className="h-3.5 w-3.5 text-amber-300" />
+                      <span>Вызвать сейчас</span>
+                    </button>
                     <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-200">
                       <input
                         type="checkbox"
@@ -1096,31 +1098,111 @@ export function ControlsDrawer({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={onToggleFramingHomeCenter}
-                      className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition whitespace-nowrap ${
-                        isFramingHomeCenter
-                          ? 'bg-amber-400 text-slate-950'
-                          : 'border border-amber-300/35 bg-amber-500/15 text-amber-100 hover:bg-amber-500/25'
-                      }`}
-                    >
-                      <Crosshair className="h-3.5 w-3.5" />
-                      <span>Выставить ключевой кадр пальцем</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onToggleGyro}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition whitespace-nowrap ${
-                        seaState.gyroMode
-                          ? 'bg-amber-400 text-slate-950'
-                          : 'border border-white/14 bg-white/[0.06] text-slate-100 hover:bg-white/14'
-                      }`}
-                    >
-                      <Compass className="h-3.5 w-3.5" />
-                      <span>Гироскоп</span>
-                    </button>
+                  <button
+                    type="button"
+                    onClick={onToggleFramingHomeCenter}
+                    className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition whitespace-nowrap ${
+                      isFramingHomeCenter
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'border border-amber-300/35 bg-amber-500/15 text-amber-100 hover:bg-amber-500/25'
+                    }`}
+                  >
+                    <Crosshair className="h-3.5 w-3.5" />
+                    <span>Выставить ключевой кадр пальцем</span>
+                  </button>
+
+                  <div className={subGroupClass}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
+                        <Compass className="h-3.5 w-3.5 text-sky-300" />
+                        <span>Режим гироскопа</span>
+                      </span>
+                      <span className="text-[10px] text-sky-200/80">
+                        {seaState.gyroMode === 'off'
+                          ? 'Отключён'
+                          : seaState.gyroMode === 'horizon'
+                            ? 'Влево-вправо по горизонту'
+                            : 'Поворот и наклон 3D'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          ['off', 'Выкл'],
+                          ['horizon', 'По горизонту'],
+                          ['full', 'Полный 3D'],
+                        ] as [GyroMode, string][]
+                      ).map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => onSelectGyroMode(mode)}
+                          className={`rounded-lg py-1.5 text-[11px] font-semibold transition whitespace-nowrap ${
+                            seaState.gyroMode === mode
+                              ? 'bg-amber-400 text-slate-950'
+                              : 'border border-white/12 bg-white/[0.05] text-slate-200 hover:bg-white/12'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[10px] leading-snug text-slate-300/80">
+                      {seaState.gyroMode === 'off'
+                        ? 'Обзор поворотом и наклоном устройства выключен.'
+                        : seaState.gyroMode === 'horizon'
+                          ? 'Кадр смещается только вдоль горизонта влево-вправо, не уходя в небо или к воде.'
+                          : 'Полный 3D-обзор: поворот по горизонту, наклон к небу и к волнам.'}
+                    </p>
+                  </div>
+
+                  <div className={subGroupClass}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
+                        <Waves className="h-3.5 w-3.5 text-sky-300" />
+                        <span>Качка на волнах</span>
+                      </span>
+                      <span className="font-mono-tabular text-[11px] font-bold text-sky-200">
+                        {Math.round(seaState.waveBob * 100) === 0
+                          ? 'Выкл'
+                          : `${Math.round(seaState.waveBob * 100)}%`}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      className="ocean-slider w-full"
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      value={seaState.waveBob}
+                      onChange={(e) => onUpdateState({ waveBob: parseFloat(e.target.value) })}
+                    />
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {(
+                        [
+                          [0, 'Выкл', Math.round(seaState.waveBob * 100) === 0],
+                          [0.35, 'Лёгкая', Math.round(seaState.waveBob * 100) >= 1 && Math.round(seaState.waveBob * 100) <= 45],
+                          [0.65, 'Средняя', Math.round(seaState.waveBob * 100) >= 46 && Math.round(seaState.waveBob * 100) <= 79],
+                          [1.0, 'Штормовая', Math.round(seaState.waveBob * 100) >= 80],
+                        ] as [number, string, boolean][]
+                      ).map(([val, label, selected]) => (
+                        <button
+                          key={label}
+                          type="button"
+                          onClick={() => onUpdateState({ waveBob: val })}
+                          className={`rounded-lg py-1.5 text-[11px] font-medium transition whitespace-nowrap ${
+                            selected
+                              ? 'bg-sky-400 font-semibold text-slate-950'
+                              : 'border border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/10'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[10px] leading-snug text-slate-300/80">
+                      Плавное покачивание камеры на воде с поправкой на силу ветра.
+                    </p>
                   </div>
 
                   <SliderRow

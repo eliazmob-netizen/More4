@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -416,7 +417,7 @@ class SeaRenderer(
         }
 
         val singleScreenActive = s.scrollMode == WallpaperScrollMode.FIXED &&
-            !s.gyroMode &&
+            s.gyroMode == GyroMode.OFF &&
             abs(AtmosphereMath.wrapDeg(safeYawD)) < 2.0
         val activeHalfAz = if (singleScreenActive) {
             AtmosphereMath.computeSingleScreenLutHalfAz(cvWidth, cvHeight)
@@ -446,9 +447,6 @@ class SeaRenderer(
         tiltY += (tiltTy - tiltY) * 0.06
 
         val p = curParams ?: return
-        val safePitG = if (pitG.isFinite()) pitG else 0.0
-        val safePitD = if (pitD.isFinite()) pitD else 0.0
-        val pit = AtmosphereMath.clamp(safePitG + safePitD, -35.0, 35.0) * AtmosphereMath.D
 
         if (s.shipRotationMode == ShipRotationMode.SINGLE &&
             lastSelectedShipId != null &&
@@ -506,9 +504,30 @@ class SeaRenderer(
             ship = ShipState.spawn(near = false, fast = s.fastShip, shipId = pickNextShipId(s), wind = s.wind)
         }
 
-        val effectiveTiltX = if (s.gyroMode) 0.0 else tiltX
-        val effectiveTiltY = if (s.gyroMode) 0.0 else tiltY
-        val rollWave = sin(timeSecD * 0.45) * 0.04 * s.wind * s.wind * s.wind + roll * AtmosphereMath.D
+        val gyroActive = s.gyroMode != GyroMode.OFF
+        val effectiveTiltX = if (gyroActive) 0.0 else tiltX
+        val effectiveTiltY = if (gyroActive) 0.0 else tiltY
+
+        val safePitG = if (s.gyroMode == GyroMode.FULL && pitG.isFinite()) pitG else 0.0
+        val safePitD = if (pitD.isFinite()) pitD else 0.0
+        val safeRollDeg = if (s.gyroMode == GyroMode.FULL && roll.isFinite()) roll else 0.0
+
+        val windClamped = s.wind.coerceIn(0.0, 1.0)
+        val bobIntensity = s.waveBob.coerceIn(0.0, 1.0)
+        val windFactor = 0.35 + 0.65 * windClamped
+        val bobAmp = bobIntensity * windFactor
+        val bobFreq = 0.72 + 0.38 * windClamped
+        val bobPhase = timeSecD * bobFreq
+        val bobY = (sin(bobPhase * 0.62) * 0.75 + sin(bobPhase * 1.13 + 0.8) * 0.25) * 0.55 * bobAmp
+        val bobPitchRad = (sin(bobPhase * 0.51 + 1.1) * 0.72 + cos(bobPhase * 0.92) * 0.28) * 0.026 * bobAmp
+        val bobRollRad = (sin(bobPhase * 0.43 + 0.4) * 0.78 + sin(bobPhase * 0.87 + 2.1) * 0.22) * 0.048 * bobAmp
+
+        val pit = AtmosphereMath.clamp(
+            AtmosphereMath.clamp(safePitG + safePitD, -35.0, 35.0) * AtmosphereMath.D + bobPitchRad,
+            -36.0 * AtmosphereMath.D,
+            36.0 * AtmosphereMath.D,
+        )
+        val rollWave = safeRollDeg * AtmosphereMath.D + bobRollRad
 
         val maxDim = max(cvWidth, cvHeight)
         val targetOvMax = when (s.qualityMode) {
@@ -533,6 +552,7 @@ class SeaRenderer(
                         ty = effectiveTiltY,
                         pit = pit,
                         rl = rollWave,
+                        bobY = bobY,
                     ),
                     light = light,
                     ship = ship,
@@ -578,6 +598,7 @@ class SeaRenderer(
             effectiveTiltY = effectiveTiltY,
             pit = pit,
             rollWave = rollWave,
+            camY = (4.5 + bobY).safeF(4.5f),
             timeSec = timeSec,
             wind = s.wind,
             fog = s.fog,
@@ -641,7 +662,7 @@ class SeaRenderer(
         GLES20.glUniform1f(u1.getValue("uSingleScreen"), if (singleScreenActive) 1f else 0f)
         GLES20.glUniform1f(u1.getValue("uViewBoundX"), viewBoundX.safeF(0.6f))
         GLES20.glUniform3fv(u1.getValue("uObj"), 1, p.obj, 0)
-        GLES20.glUniform3f(u1.getValue("uLook"), pit.safeF(), (roll * AtmosphereMath.D).safeF(), 0f)
+        GLES20.glUniform3f(u1.getValue("uLook"), pit.safeF(), rollWave.safeF(), bobY.safeF())
         GLES20.glUniform4f(
             u1.getValue("uLH"),
             liveView.lh.safeF(),

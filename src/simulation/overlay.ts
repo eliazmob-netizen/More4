@@ -311,7 +311,7 @@ export function renderOverlay(
   ctx: CanvasRenderingContext2D,
   W: number,
   H: number,
-  view: { tx: number; ty: number; pit: number; rl: number },
+  view: { tx: number; ty: number; pit: number; rl: number; bobY?: number },
   L: LightModel,
   ship: ShipState | null,
   shipOn: boolean,
@@ -325,11 +325,12 @@ export function renderOverlay(
   ctx.clearRect(0, 0, W, H);
   const cRl = Math.cos(view.rl);
   const sRl = Math.sin(view.rl);
+  const bobY = view.bobY ?? 0;
   const normBase = computeNormScale(W, H);
   const proj = (x: number, y: number, z: number): [number, number, number] => {
     const safeZ = Math.max(z, 2);
     const u = (1.15 * x) / safeZ - view.tx * 0.12;
-    const v = (1.15 * y) / safeZ + 0.1 - view.ty * 0.12 - Math.tan(view.pit) * 1.15;
+    const v = (1.15 * (y - bobY)) / safeZ + 0.1 - view.ty * 0.12 - Math.tan(view.pit) * 1.15;
     return [W / 2 + (u * cRl + v * sRl) * normBase, H / 2 - (-u * sRl + v * cRl) * normBase, (1.15 / safeZ) * normBase];
   };
 
