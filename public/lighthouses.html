@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>20 маяков: фотореалистичный рендер для программы — Море и небо</title>
+    <title>20 маяков: 100% процедурный GLSL-рендер — Море и небо</title>
     <style>
       :root {
         color-scheme: dark;
@@ -41,7 +41,8 @@
         margin: 4px 0 0;
         font-size: 13px;
         color: #94a3b8;
-        max-width: 720px;
+        max-width: 740px;
+        line-height: 1.45;
       }
       .toolbar {
         display: flex;
@@ -264,9 +265,9 @@
     <div class="wrap">
       <header>
         <div>
-          <h1>20 маяков — фотореалистичный рендер в программе</h1>
+          <h1>20 маяков — 100% процедурный GLSL-рендер на живых островах</h1>
           <p class="sub">
-            Реалистичные модели с фактурой старинного камня, дёрном на скалах, крыльцами и домиками смотрителей прямо внутри шейдера моря, отражений, тумана и прожекторов. Нажимайте на карточки, чтобы выбрать номера.
+            Полностью нарисовано математикой в шейдере (без картинок-спрайтов и без обрезанных краёв): органичные скалистые и дюнные острова с прибоем, молами, виадуками, часовнями и прожекторами прямо в движке неба и волн. Нажимайте на карточки, чтобы выбрать номера.
           </p>
         </div>
         <div class="toolbar">
@@ -319,40 +320,40 @@
       const GROUPS = [
         {
           title: '10 самых известных маяков планеты',
-          tag: 'Фотореализм · для программы',
+          tag: 'GLSL-код · на островах',
           items: [
-            { id: 1, name: 'Маяк Пеггис-Пойнт (Канада)', desc: 'Гранёная белая восьмигранная башня со ставнями, красным фонарём и пристройкой на гладких трещиноватых гранитных валунах.' },
-            { id: 2, name: 'Маяк Ла-Жюмьен (Франция)', desc: 'Мощная восьмигранная башня из тёсаного камня с арочным молом и пенным прибоем на тёмных штормовых скалах.' },
-            { id: 3, name: 'Маяк Портленд-Хед (США)', desc: 'Двухэтажный белый дом смотрителя с красной черепицей, мансардой, крыльцом, трубами и белой башней на мшистом утёсе.' },
-            { id: 4, name: 'Маяк Башня Геркулеса (Испания)', desc: 'Монументальный древнеримский каменный обелиск со спиральными диагональными рёбрами, бастионом и шпилем.' },
-            { id: 5, name: 'Маяк Линдеснес (Норвегия)', desc: 'Белый каменный цоколь со ступенями и высокий ажурный ярко-красный фонарный верх с двойным балконом.' },
-            { id: 6, name: 'Маяк Пиджен-Пойнт (США)', desc: 'Высокая стройная белая башня с чёрными кронштейнами галереи, флюгером и домиком смотрителя у подножия.' },
-            { id: 7, name: 'Маяк Рубьерг-Кнуде (Дания)', desc: 'Выветренная белая квадратная башня с карнизом и чёрным куполом на крутом гребне золотистого песчаного обрыва.' },
+            { id: 1, name: 'Маяк Пеггис-Пойнт (Канада)', desc: 'Гранёная белая восьмигранная башня со ставнями, красным фонарём и пристройкой на гладких трещиноватых гранитных валунах острова.' },
+            { id: 2, name: 'Маяк Ла-Жюмьен (Франция)', desc: 'Мощная каменная башня с парапетом, арочным молом и пенным прибоем на тёмном штормовом скальном острове.' },
+            { id: 3, name: 'Маяк Портленд-Хед (США)', desc: 'Двухэтажный белый дом смотрителя с красной черепицей, мансардой, трубами и высокой башней на зелёном мшистом острове.' },
+            { id: 4, name: 'Маяк Башня Геркулеса (Испания)', desc: 'Древнеримский каменный обелиск со спиральными диагональными рёбрами, бастионом и шпилем на скалистом мысе-острове.' },
+            { id: 5, name: 'Маяк Линдеснес (Норвегия)', desc: 'Каменный цоколь со ступенями и высокий ярко-красный фонарный верх с двойным балконом на чёрных береговых скалах.' },
+            { id: 6, name: 'Маяк Пиджен-Пойнт (США)', desc: 'Стройная белая башня с чёрными кронштейнами галереи, флюгером и домиком смотрителя на скалистом травянистом острове.' },
+            { id: 7, name: 'Маяк Рубьерг-Кнуде (Дания)', desc: 'Выветренная белая квадратная башня с карнизом и чёрным куполом на покатом песчано-травяном дюнном острове с прибоем.' },
             { id: 8, name: 'Маяк Эддистоун (Великобритания)', desc: 'Вогнутая красно-белая полосатая башня «ствол дуба» на ступенчатом гранитном барабане среди рифовых скал.' },
-            { id: 9, name: 'Маяк Пети-Мину (Франция)', desc: 'Каменная башня и пристройка на морской скале с изогнутым каменным арочным виадуком.' },
-            { id: 10, name: 'Маяк Фанади-Хед (Ирландия)', desc: 'Комплекс белых домиков смотрителя за изогнутой каменной оградой, две трубы и стройная белая башня с куполом.' },
+            { id: 9, name: 'Маяк Пети-Мину (Франция)', desc: 'Каменная башня и пристройка на морском скальном острове с изогнутым каменным арочным виадуком.' },
+            { id: 10, name: 'Маяк Фанади-Хед (Ирландия)', desc: 'Комплекс белых домиков смотрителя за изогнутой каменной оградой и белая башня на зелёном скалистом острове.' },
           ],
         },
         {
           title: '5 придуманных фэнтези-маяков',
-          tag: 'Фэнтези · фотореализм',
+          tag: 'GLSL-код · фэнтези',
           items: [
-            { id: 11, name: 'Маяк «Серебряный Шпиль Эльфов»', desc: 'Беломраморная башня со спиральным рельефом, стрельчатыми арками и парящим бирюзово-золотым кристаллом.' },
-            { id: 12, name: 'Маяк «Небесная Астролябия»', desc: 'Состаренная бирюзово-бронзовая башня с шестернями, парусным крылом и большой золотой сферой-линзой.' },
-            { id: 13, name: 'Маяк «Цитадель Драконьего Огня»', desc: 'Чёрная скально-обсидиановая твердыня с шипованными медными поясами и рогатой жаровней синего пламени.' },
-            { id: 14, name: 'Маяк «Коралловый Дворец»', desc: 'Перламутровая спиральная башня-раковина с коралловыми ветвями и сияющей жемчужиной на вершине.' },
-            { id: 15, name: 'Маяк «Древо Туманов»', desc: 'Древнее переплетённое прибрежное дерево с корнями на валунах, витражами в стволе и изумрудной короной.' },
+            { id: 11, name: 'Маяк «Серебряный Шпиль Эльфов»', desc: 'Беломраморная башня со спиральным рельефом, стрельчатыми арками и парящим бирюзово-золотым кристаллом на скальном острове.' },
+            { id: 12, name: 'Маяк «Небесная Астролябия»', desc: 'Бирюзово-бронзовая башня с шестернями, парусным крылом и большой золотой сферой-линзой на утёсе.' },
+            { id: 13, name: 'Маяк «Цитадель Драконьего Огня»', desc: 'Чёрная обсидиановая твердыня с шипованными медными поясами и рогатой жаровней синего пламени на вулканическом острове.' },
+            { id: 14, name: 'Маяк «Коралловый Дворец»', desc: 'Перламутровая спиральная башня-раковина с коралловыми ветвями и сияющей жемчужиной на рифовом острове.' },
+            { id: 15, name: 'Маяк «Древо Туманов»', desc: 'Древнее прибрежное дерево с корнями на валунах острова, витражами в стволе и изумрудной короной.' },
           ],
         },
         {
           title: '5 придуманных старых средневековых маяков',
-          tag: 'Средневековье · фотореализм',
+          tag: 'GLSL-код · средневековье',
           items: [
-            { id: 16, name: 'Маяк «Башня Железной Корзины»', desc: 'Старинный булыжный донжон XIII века с зубцами и кованой подвесной корзиной-бразьером на кронштейне.' },
-            { id: 17, name: 'Маяк «Часовня Святого Климента»', desc: 'Каменная дозорная башня с деревянной беседкой-фонарём и пристроенной готической часовней с крестом.' },
-            { id: 18, name: 'Маяк «Норманнский Донжон»', desc: 'Квадратная башня с контрфорсами, наружной каменной лестницей, бойницами и кованой клеткой для огня.' },
-            { id: 19, name: 'Маяк «Ганзейский Соляной Столп»', desc: 'Восьмигранная известняковая башня с патинированным медным куполом и высоким журавлём с ведром для угля.' },
-            { id: 20, name: 'Маяк «Башня Монаха-Звездочёта»', desc: 'Древняя покосившаяся каменная башня с двумя деревянными навесными балконами и решёткой смоляного огня.' },
+            { id: 16, name: 'Маяк «Башня Железной Корзины»', desc: 'Старинный булыжный донжон XIII века с зубцами и кованой подвесной корзиной-бразьером на каменном острове.' },
+            { id: 17, name: 'Маяк «Часовня Святого Климента»', desc: 'Каменная башня с деревянной беседкой-фонарём и пристроенной готической часовней со светящимися витражами.' },
+            { id: 18, name: 'Маяк «Норманнский Донжон»', desc: 'Квадратная башня с контрфорсами, наружной каменной лестницей, бойницами и кованой клеткой для огня на скалах.' },
+            { id: 19, name: 'Маяк «Ганзейский Соляной Столп»', desc: 'Восьмигранная известняковая башня с медным куполом и высоким журавлём с ведром для угля на морском рифе.' },
+            { id: 20, name: 'Маяк «Башня Монаха-Звездочёта»', desc: 'Древняя покосившаяся каменная башня с деревянными навесными балконами и решёткой смоляного огня на скальном острове.' },
           ],
         },
       ];
@@ -360,10 +361,10 @@
       const params = new URLSearchParams(window.location.search);
       const sheetFilter = params.get('sheet');
       const SHEET_RANGES = {
-        '1_5': { min: 1, max: 5, title: '1–5 · Известные маяки планеты (фотореалистичный рендер для программы)' },
-        '6_10': { min: 6, max: 10, title: '6–10 · Известные маяки планеты (фотореалистичный рендер для программы)' },
-        '11_15': { min: 11, max: 15, title: '11–15 · Фэнтези-маяки (фотореалистичный рендер для программы)' },
-        '16_20': { min: 16, max: 20, title: '16–20 · Старые средневековые маяки (фотореалистичный рендер для программы)' },
+        '1_5': { min: 1, max: 5, title: '1–5 · Известные маяки планеты (процедурный GLSL-рендер)' },
+        '6_10': { min: 6, max: 10, title: '6–10 · Известные маяки планеты (процедурный GLSL-рендер)' },
+        '11_15': { min: 11, max: 15, title: '11–15 · Фэнтези-маяки (процедурный GLSL-рендер)' },
+        '16_20': { min: 16, max: 20, title: '16–20 · Старые средневековые маяки (процедурный GLSL-рендер)' },
       };
 
       const selectedIds = new Set();
@@ -500,16 +501,9 @@
       });
 
       // =========================================================================
-      // Photorealistic 512x512 RGBA + Emission Sprite Loader & WebGL Ocean Engine
+      // 100% Procedural GLSL Lighthouse + Organic Island + Ocean Shader Engine
+      // Zero external sprite images — crisp at any resolution, no rectangular edges
       // =========================================================================
-      const TEX_SIZE = 512;
-      const LANTERN_CENTERS = {
-        1: [264, 86], 2: [248, 82], 3: [342, 64], 4: [272, 84], 5: [256, 98],
-        6: [242, 82], 7: [256, 84], 8: [256, 84], 9: [238, 68], 10: [244, 78],
-        11: [256, 98], 12: [274, 98], 13: [256, 68], 14: [260, 94], 15: [260, 84],
-        16: [330, 168], 17: [268, 96], 18: [258, 62], 19: [276, 140], 20: [264, 60],
-      };
-
       const offscreen = document.createElement('canvas');
       offscreen.width = 512;
       offscreen.height = 320;
@@ -523,9 +517,7 @@
       const FS = `
         precision highp float;
         uniform vec2 uRes;
-        uniform vec2 uLanternOff;
-        uniform float uTime, uStyle, uTod, uFrameMode, uHasTex;
-        uniform sampler2D uAlb, uEmit;
+        uniform float uTime, uStyle, uTod, uFrameMode;
 
         float safePow(float x, float p) { return pow(max(x, 1e-5), p); }
         float safeAtan(float y, float x) { return atan(y, abs(x) < 1e-5 ? (x < 0.0 ? -1e-5 : 1e-5) : x); }
@@ -547,6 +539,18 @@
             a *= 0.5;
           }
           return s;
+        }
+        float sdot(vec2 p, float r, float pa) {
+          return smoothstep(-pa, pa, r - length(p));
+        }
+        float sbox(vec2 p, vec2 b, float pa) {
+          vec2 d = abs(p) - b;
+          return smoothstep(-pa, pa, -max(d.x, d.y));
+        }
+        float sseg(vec2 p, vec2 a, vec2 b, float r, float pa) {
+          vec2 ab = b - a;
+          float h = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+          return smoothstep(-pa, pa, r - length(p - a - ab * h));
         }
 
         vec3 sunDir() {
@@ -592,76 +596,515 @@
           return col;
         }
 
+        // Shared procedural organic island matching built-in lighthouses (tapered crags + side boulders + surf foam)
+        void evalIsland(float u, float ay, float by, float pa, float S, float litShade, vec3 sunTint, float nightF, float duskWin, out vec3 col, out float al, out float islTop) {
+          float isWide = step(2.5, S) * step(S, 3.5) + step(1.5, S) * step(S, 2.5) + step(8.5, S) * step(S, 10.5) + step(16.5, S) * step(S, 17.5);
+          float isDune = step(6.5, S) * step(S, 7.5);
+          float isReef = step(7.5, S) * step(S, 8.5) + step(4.5, S) * step(S, 5.5) + step(13.5, S) * step(S, 14.5);
+
+          float islSpan = mix(0.088, 0.118, clamp(isWide + isDune * 0.85, 0.0, 1.0));
+          islSpan = mix(islSpan, 0.068, clamp(isReef, 0.0, 1.0));
+          float uCenter = 0.0;
+          if (abs(S - 3.0) < 0.2) uCenter = -0.012;
+          else if (abs(S - 2.0) < 0.2 || abs(S - 9.0) < 0.2) uCenter = 0.018;
+          else if (abs(S - 10.0) < 0.2 || abs(S - 17.0) < 0.2) uCenter = 0.010;
+          float uu = u - uCenter;
+          float ux = clamp(abs(uu) / islSpan, 0.0, 1.0);
+
+          float crag = 0.78 + 0.24 * noise(vec2(uu * 115.0 + S * 3.1, 1.7)) + 0.14 * noise(vec2(uu * 290.0 + S * 7.3, 5.3));
+          float ridge = isDune > 0.5
+            ? (0.022 * safePow(max(1.0 - ux * ux, 0.0), 1.15) * (0.90 + 0.16 * noise(vec2(uu * 75.0, 2.4))))
+            : (mix(0.0155, 0.020, clamp(isWide, 0.0, 1.0)) * safePow(max(1.0 - ux * ux, 0.0), 1.32) * crag);
+          ridge = mix(ridge, 0.0085 * safePow(max(1.0 - ux * ux, 0.0), 1.45) * crag, clamp(isReef, 0.0, 1.0));
+
+          float sb1 = (uu + islSpan * 0.52) / (islSpan * 0.22);
+          float sb2 = (uu - islSpan * 0.54) / (islSpan * 0.22);
+          float sbFade = smoothstep(1.0, 0.72, ux);
+          float sideBoulders = (exp(-(sb1 * sb1)) * 0.0052 + exp(-(sb2 * sb2)) * 0.0048) * (1.0 - isDune * 0.65) * sbFade;
+
+          islTop = by + ridge + sideBoulders;
+          al = smoothstep(-pa, pa, islTop - ay) * smoothstep(-pa, pa, ay - (by - 0.0022)) * step(abs(uu), islSpan);
+
+          float rockTex = noise(vec2(uu * 360.0 + S * 1.9, ay * 460.0));
+          float cracks = smoothstep(0.08, 0.24, abs(noise(vec2(uu * 140.0 + S, ay * 210.0)) - 0.5));
+          float wetBand = 1.0 - smoothstep(by - 0.0005, by + 0.0038, ay);
+
+          vec3 rockA = vec3(0.11, 0.10, 0.095);
+          vec3 rockB = vec3(0.24, 0.22, 0.20);
+          if (abs(S - 1.0) < 0.2 || abs(S - 4.0) < 0.2) {
+            // Pale weathered granite boulders (Peggy's Cove / Hercules)
+            rockA = vec3(0.28, 0.27, 0.25);
+            rockB = vec3(0.52, 0.49, 0.45);
+          } else if (isDune > 0.5) {
+            // Golden coastal sand cliff + marram grass crest (Rubjerg Knude)
+            rockA = vec3(0.46, 0.34, 0.18);
+            rockB = vec3(0.76, 0.58, 0.32);
+          } else if (abs(S - 13.0) < 0.2) {
+            // Obsidian / volcanic basalt
+            rockA = vec3(0.045, 0.048, 0.060);
+            rockB = vec3(0.14, 0.13, 0.15);
+          } else if (abs(S - 14.0) < 0.2) {
+            // Pearl reef limestone with bioluminescent shimmer
+            rockA = vec3(0.18, 0.20, 0.25);
+            rockB = vec3(0.42, 0.36, 0.44);
+          }
+
+          vec3 surfCol = mix(rockA, rockB, rockTex) * mix(0.66, 1.04, cracks);
+
+          // Grass / moss cap along upper plateau for coastal headland islands (#3, #6, #10, #15, #17, #20)
+          float hasTurf = step(2.5, S) * step(S, 3.5) + step(5.5, S) * step(S, 7.5)
+                        + step(9.5, S) * step(S, 10.5) + step(14.5, S) * step(S, 15.5)
+                        + step(16.5, S) * step(S, 17.5) + step(19.5, S) * step(S, 20.5);
+          if (hasTurf > 0.5) {
+            float turfDepth = isDune > 0.5 ? 0.0022 : 0.0052;
+            float turfMask = smoothstep(islTop - turfDepth - 0.0018, islTop - 0.0005, ay) * (0.65 + 0.35 * noise(vec2(uu * 240.0, ay * 240.0)));
+            vec3 turfCol = isDune > 0.5 ? vec3(0.18, 0.24, 0.10) : vec3(0.11, 0.24, 0.08);
+            surfCol = mix(surfCol, turfCol, clamp(turfMask, 0.0, 0.92));
+          }
+
+          // Bioluminescent coral speckles on #14 reef
+          if (abs(S - 14.0) < 0.2) {
+            float bio = smoothstep(0.68, 0.90, noise(vec2(uu * 320.0, ay * 320.0)));
+            surfCol += vec3(0.08, 0.45, 0.72) * bio * (0.25 + duskWin * 0.95);
+          }
+
+          vec3 rockLit = mix(surfCol, surfCol * 0.42, wetBand * 0.65) * litShade;
+
+          // Animated shore foam hugging the island edge at waterline
+          float sfD = (ay - (by + 0.0006)) / 0.0015;
+          float foamWaves = 0.45 + 0.55 * noise(vec2(uu * 220.0, uTime * 0.55 + S));
+          float shoreFoam = exp(-(sfD * sfD)) * step(abs(uu), islSpan * 0.95) * foamWaves;
+          vec3 foamCol = mix(vec3(0.76, 0.84, 0.92) * max(litShade, 0.16), vec3(0.95, 0.72, 0.54) * 0.65, step(0.5, duskWin) * (1.0 - nightF) * 0.45);
+          col = mix(rockLit, foamCol, clamp(shoreFoam * (isReef > 0.5 ? 0.82 : 0.48), 0.0, 0.9));
+        }
+
         vec4 sampleLighthouse(vec3 rd, out vec3 glow) {
           glow = vec3(0.0);
-          if (uHasTex < 0.5) return vec4(0.0);
-
           float ax = safeAtan(rd.x, rd.z);
           float ay = asin(clamp(rd.y, -1.0, 1.0));
-          float lhAz = uFrameMode > 0.5 ? 0.115 : 0.0;
-          float spanX = uFrameMode > 0.5 ? 0.178 : 0.235;
-          float spanY = uFrameMode > 0.5 ? 0.178 : 0.235;
-          float baseAy = uFrameMode > 0.5 ? -0.022 : -0.028;
+          float pa = (uFrameMode > 0.5 ? 0.00095 : 0.00072) * (512.0 / max(uRes.x, 256.0));
 
-          float HY_V = 468.0 / 512.0;
-          float u = (ax - lhAz) / spanX + 0.5;
-          float v = HY_V - (ay - baseAy) / spanY;
-
+          float lhAz = uFrameMode > 0.5 ? 0.085 : 0.0;
+          float sc = uFrameMode > 0.5 ? 0.82 : 1.06;
+          float u = (ax - lhAz) / sc;
+          float by = (uFrameMode > 0.5 ? -0.006 : -0.022);
+          float y = (ay - by) / sc;
           float S = floor(uStyle + 0.5);
-          float lanternAy = baseAy + spanY * (HY_V - uLanternOff.y);
-          float lanOffX = spanX * uLanternOff.x;
-          float ux = ax - (lhAz + lanOffX);
-          float dy = ay - lanternAy;
+
+          float nightF = uTod > 1.5 ? 1.0 : 0.0;
+          float sunsetF = (uTod > 0.5 && uTod < 1.5) ? 1.0 : 0.0;
+          float dayF = uTod < 0.5 ? 1.0 : 0.0;
+          float duskWin = clamp(sunsetF * 0.82 + nightF, 0.0, 1.0);
+
+          vec3 sunTint = dayF * vec3(1.06, 1.02, 0.94) + sunsetF * vec3(1.12, 0.58, 0.30) + nightF * vec3(0.08, 0.13, 0.25);
+          vec3 ambCol = dayF * vec3(0.36, 0.46, 0.60) + sunsetF * vec3(0.28, 0.18, 0.24) + nightF * vec3(0.032, 0.055, 0.11);
+          // Sun is on the left (negative u)
+          float sideShade = clamp(0.88 - u * 6.5, 0.50, 1.28);
+          float islShade = clamp(dot(ambCol + sunTint * 0.52 * sideShade, vec3(0.35, 0.45, 0.20)), 0.05, 1.35);
 
           vec3 col = vec3(0.0);
           float al = 0.0;
-          if (u > 0.0 && u < 1.0 && v > 0.0 && v < 1.0) {
-            vec4 tex = texture2D(uAlb, vec2(u, v));
-            vec3 emitSrgb = texture2D(uEmit, vec2(u, v)).rgb;
-            vec3 albLin = pow(max(tex.rgb, vec3(1e-5)), vec3(2.2));
-            vec3 emitLin = pow(max(emitSrgb, vec3(1e-5)), vec3(2.2));
+          float towerShift = abs(S - 3.0) < 0.2 ? 0.014 : (abs(S - 10.0) < 0.2 ? -0.008 : 0.0);
+          float baseY = 0.009;
+          float hTower = 0.066;
+          if (abs(S - 3.0) < 0.2 || abs(S - 6.0) < 0.2 || abs(S - 10.0) < 0.2) hTower = 0.072;
+          if (abs(S - 4.0) < 0.2) hTower = 0.068;
+          if (abs(S - 16.0) < 0.2 || abs(S - 18.0) < 0.2) hTower = 0.056;
+          float topY = baseY + hTower;
+          float leanTop = abs(S - 20.0) < 0.2 ? -0.0032 : 0.0;
 
-            // Directional sunset/day/night illumination matching sun on left
-            float sideShade = clamp(0.96 - (u - 0.5) * 0.65, 0.58, 1.24);
-            vec3 litTint = uTod < 0.5
-              ? vec3(1.06, 1.03, 0.96) * sideShade
-              : (uTod < 1.5 ? vec3(0.95, 0.58, 0.38) * sideShade : vec3(0.075, 0.115, 0.22));
-            float emitStr = uTod < 0.5 ? 0.06 : (uTod < 1.5 ? 1.85 : 3.0);
-
-            vec3 hzCol = skyAt(normalize(vec3(rd.x, 0.012, max(abs(rd.z), 0.1))));
-            float hazeMix = uTod < 0.5 ? 0.04 : (uTod < 1.5 ? 0.08 : 0.05);
-            col = mix(albLin * litTint, hzCol, hazeMix) + emitLin * emitStr;
-            al = tex.a;
-
-            // Warm interior glass lens core behind transparent lantern mullions at sunset/night
-            if (abs(S - 11.0) > 0.2 && abs(S - 13.0) > 0.2 && S < 19.5 && abs(S - 16.0) > 0.2 && abs(S - 18.0) > 0.2) {
-              float lanMask = exp(-(ux * ux / (0.0085 * 0.0085) + dy * dy / (0.0095 * 0.0095)));
-              float glassBlend = (1.0 - al) * lanMask * (uTod < 0.5 ? 0.08 : (uTod < 1.5 ? 0.85 : 0.95));
-              vec3 glassCore = abs(S - 15.0) < 0.2 ? vec3(0.3, 1.0, 0.55) : vec3(1.0, 0.72, 0.28);
-              col = mix(col, glassCore * (uTod < 0.5 ? 0.6 : 1.9), glassBlend);
-              al = max(al, glassBlend);
-            }
-
-            glow += emitLin * (uTod < 0.5 ? 0.0 : (uTod < 1.5 ? 0.42 : 0.82));
+          vec2 lanPos = vec2(towerShift + leanTop, topY + (abs(S - 5.0) < 0.2 ? 0.0088 : 0.0072));
+          vec3 beamCol = vec3(1.0, 0.78, 0.36);
+          float isFlameBeacon = 0.0;
+          if (abs(S - 11.0) < 0.2) {
+            lanPos = vec2(towerShift, topY + 0.020);
+            beamCol = vec3(0.28, 0.92, 1.0);
+          } else if (abs(S - 12.0) < 0.2) {
+            lanPos = vec2(towerShift, topY + 0.011);
+          } else if (abs(S - 14.0) < 0.2) {
+            lanPos = vec2(towerShift, topY + 0.011);
+            beamCol = vec3(1.0, 0.64, 0.88);
+          } else if (abs(S - 15.0) < 0.2) {
+            lanPos = vec2(towerShift, topY + 0.008);
+            beamCol = vec3(0.28, 0.96, 0.48);
+          } else if (abs(S - 13.0) < 0.2 || abs(S - 16.0) < 0.2 || abs(S - 18.0) < 0.2 || abs(S - 20.0) < 0.2) {
+            isFlameBeacon = 1.0;
+            lanPos = vec2(towerShift + leanTop + (abs(S - 16.0) < 0.2 ? 0.005 : 0.0), topY + 0.013);
+            beamCol = abs(S - 13.0) < 0.2 ? vec3(0.20, 0.65, 1.0) : vec3(1.0, 0.56, 0.16);
           }
 
-          float beamStr = uTod < 0.5 ? 0.04 : (uTod < 1.5 ? 0.68 : 1.30);
-          if (abs(S - 13.0) < 0.2 || abs(S - 16.0) < 0.2 || abs(S - 18.0) < 0.2 || abs(S - 20.0) < 0.2) {
-            vec3 fCol = abs(S - 13.0) < 0.2 ? vec3(0.14, 0.55, 1.0) : vec3(1.0, 0.48, 0.12);
+          if (abs(u) < 0.16 && y > -0.01 && y < 0.15) {
+            float islTop = 0.012;
+            vec3 islCol = vec3(0.0);
+            float islAl = 0.0;
+            evalIsland(u, y, 0.0, pa / sc, S, islShade, sunTint, nightF, duskWin, islCol, islAl, islTop);
+            col = islCol;
+            al = islAl;
+
+            // Background architectural wings (drawn on island, behind main tower)
+            // --- #2 & #9: Arched stone viaduct bridge / mole reaching onto right rocks ---
+            if (abs(S - 2.0) < 0.2 || abs(S - 9.0) < 0.2) {
+              float bx0 = 0.008;
+              float bx1 = 0.072;
+              float deckY = 0.032 - (u - bx0) * 0.12;
+              float inBridge = step(bx0, u) * smoothstep(-pa, pa, bx1 - u) * step(0.001, y) * smoothstep(-pa, pa, deckY - y);
+              float archX = u - 0.036;
+              float archHole = smoothstep(-pa, pa, 0.0115 - abs(archX)) * smoothstep(-pa, pa, sqrt(max(0.0115 * 0.0115 - archX * archX, 0.0)) + 0.009 - y);
+              float brWall = inBridge * (1.0 - archHole);
+              float stNoise = noise(vec2(u * 380.0, y * 480.0));
+              vec3 brStone = mix(vec3(0.24, 0.24, 0.25), vec3(0.42, 0.40, 0.38), stNoise) * (ambCol + sunTint * 0.46 * clamp(0.9 - u * 4.0, 0.45, 1.15));
+              float parapet = step(deckY - 0.0038, y);
+              brStone *= mix(0.88, 1.08, parapet);
+              col = mix(col, brStone, brWall);
+              al = max(al, brWall);
+              if (abs(S - 9.0) < 0.2) {
+                // Small guard annex on right behind #9 tower
+                float anX = u - 0.016;
+                float inAn = smoothstep(-pa, pa, 0.0085 - abs(anX)) * step(0.008, y) * smoothstep(-pa, pa, 0.044 - y);
+                col = mix(col, mix(vec3(0.32, 0.31, 0.30), vec3(0.48, 0.46, 0.43), stNoise) * (ambCol + sunTint * 0.45), inAn);
+                al = max(al, inAn);
+              }
+            }
+
+            // --- #3: Portland Head two-story keeper's cottage + red roof + porch on left ---
+            if (abs(S - 3.0) < 0.2) {
+              float hc = u + 0.022;
+              float cy0 = 0.012, cy1 = 0.036;
+              float inWall = smoothstep(-pa, pa, 0.021 - abs(hc)) * step(cy0, y) * smoothstep(-pa, pa, cy1 - y);
+              float wShade = (ambCol.x * 0.4 + ambCol.y * 0.4 + ambCol.z * 0.2) + 0.45 * sideShade;
+              vec3 wallCol = mix(vec3(0.88, 0.86, 0.81), vec3(0.95, 0.94, 0.90), noise(vec2(hc * 300.0, y * 400.0))) * (ambCol + sunTint * 0.56 * sideShade);
+              // Porch arcade
+              float porchBand = step(cy0, y) * step(y, cy0 + 0.011);
+              wallCol = mix(wallCol, vec3(0.18, 0.28, 0.22) * (ambCol + sunTint * 0.42), porchBand * 0.45);
+              // Glowing windows
+              float wMask = 0.0;
+              for (int k = -2; k <= 2; k++) {
+                float wx = hc - float(k) * 0.0072;
+                wMask = max(wMask, sbox(vec2(wx, y - (cy0 + 0.015)), vec2(0.0020, 0.0034), pa));
+              }
+              wMask = max(wMask, sbox(vec2(hc + 0.004, y - (cy1 + 0.0065)), vec2(0.0038, 0.0032), pa));
+              vec3 winC = mix(vec3(0.12, 0.16, 0.20) * (ambCol + sunTint * 0.3), vec3(1.0, 0.78, 0.34) * (1.2 + duskWin * 2.5), duskWin);
+              wallCol = mix(wallCol, winC, wMask);
+              col = mix(col, wallCol, inWall);
+              al = max(al, inWall);
+              // Red shingle gable roof + 2 chimneys
+              float rTop = cy1 + 0.016 * max(0.0, 1.0 - abs(hc) / 0.0235);
+              float inRoof = step(cy1 - 0.001, y) * smoothstep(-pa, pa, rTop - y) * smoothstep(-pa, pa, 0.0235 - abs(hc));
+              float chim = max(sbox(vec2(hc + 0.010, y - (cy1 + 0.014)), vec2(0.0016, 0.006), pa), sbox(vec2(hc - 0.009, y - (cy1 + 0.014)), vec2(0.0016, 0.006), pa));
+              col = mix(col, vec3(0.42, 0.16, 0.12) * (ambCol + sunTint * 0.5), chim);
+              al = max(al, chim);
+              vec3 rShingle = vec3(0.54, 0.14, 0.11) * (0.85 + 0.25 * noise(vec2(u * 450.0, y * 500.0))) * (ambCol + sunTint * 0.54 * sideShade);
+              col = mix(col, rShingle, inRoof);
+              al = max(al, inRoof);
+              // Connecting wing to tower
+              float wing = sbox(vec2(u + 0.002, y - 0.017), vec2(0.010, 0.007), pa);
+              col = mix(col, vec3(0.86, 0.84, 0.79) * (ambCol + sunTint * 0.5), wing);
+              al = max(al, wing);
+            }
+
+            // --- #10: Fanad Head cottages + curved perimeter stone wall ---
+            if (abs(S - 10.0) < 0.2) {
+              float cotX = u - 0.018;
+              float inCot = sbox(vec2(cotX, y - 0.022), vec2(0.017, 0.010), pa);
+              vec3 cw = vec3(0.92, 0.90, 0.86) * (ambCol + sunTint * 0.55 * sideShade);
+              float cwWin = max(sbox(vec2(cotX + 0.006, y - 0.022), vec2(0.0022, 0.0032), pa), sbox(vec2(cotX - 0.006, y - 0.022), vec2(0.0022, 0.0032), pa));
+              cw = mix(cw, mix(vec3(0.12, 0.16, 0.18), vec3(1.0, 0.78, 0.36) * 2.4, duskWin), cwWin);
+              col = mix(col, cw, inCot);
+              al = max(al, inCot);
+              float rC = sbox(vec2(cotX, y - 0.034), vec2(0.0185, 0.0045), pa) * smoothstep(-pa, pa, 0.0385 - abs(cotX) * 0.25 - y);
+              col = mix(col, vec3(0.14, 0.16, 0.19) * (ambCol + sunTint * 0.45), rC);
+              al = max(al, rC);
+              float wallRim = sbox(vec2(u, y - 0.011), vec2(0.044, 0.0038), pa);
+              col = mix(col, vec3(0.55, 0.52, 0.46) * (ambCol + sunTint * 0.45), wallRim);
+              al = max(al, wallRim);
+            }
+
+            // --- #17: St. Clement Gothic chapel Annex on right ---
+            if (abs(S - 17.0) < 0.2) {
+              float chX = u - 0.020;
+              float inCh = sbox(vec2(chX, y - 0.024), vec2(0.016, 0.013), pa);
+              float chGable = step(0.036, y) * smoothstep(-pa, pa, 0.056 - abs(chX) * 1.15 - y) * smoothstep(-pa, pa, 0.0175 - abs(chX));
+              float stC = mix(0.32, 0.52, noise(vec2(u * 350.0, y * 440.0)));
+              vec3 chapCol = vec3(stC, stC * 0.96, stC * 0.90) * (ambCol + sunTint * 0.50 * sideShade);
+              float lancet = max(max(sbox(vec2(chX + 0.0055, y - 0.024), vec2(0.0016, 0.0055), pa), sbox(vec2(chX, y - 0.025), vec2(0.0018, 0.0068), pa)), sbox(vec2(chX - 0.0055, y - 0.024), vec2(0.0016, 0.0055), pa));
+              chapCol = mix(chapCol, mix(vec3(0.16, 0.14, 0.12), vec3(1.0, 0.72, 0.26) * (1.2 + duskWin * 2.8), duskWin), lancet);
+              col = mix(col, chapCol, max(inCh, chGable));
+              al = max(al, max(inCh, chGable));
+              // Cross on chapel gable
+              float cr = max(sbox(vec2(chX, y - 0.060), vec2(0.0007, 0.0042), pa), sbox(vec2(chX, y - 0.062), vec2(0.0025, 0.0007), pa));
+              col = mix(col, vec3(0.16, 0.16, 0.18) * (ambCol + sunTint * 0.4), cr);
+              al = max(al, cr);
+            }
+
+            // ==========================================================
+            // MAIN TOWER BODY GEOMETRY & MATERIAL (PER STYLE 1..20)
+            // ==========================================================
+            float ut = u - towerShift;
+            float ti = (y - baseY) / hTower;
+            float lean = leanTop * clamp(ti, 0.0, 1.0);
+            float utL = ut - lean;
+
+            // Width profile
+            float w0 = 0.0112, w1 = 0.0072;
+            if (abs(S - 1.0) < 0.2) { w0 = 0.0128; w1 = 0.0084; }
+            else if (abs(S - 4.0) < 0.2) { w0 = 0.0135; w1 = 0.0110; }
+            else if (abs(S - 5.0) < 0.2) { w0 = 0.0122; w1 = 0.0086; }
+            else if (abs(S - 7.0) < 0.2) { w0 = 0.0115; w1 = 0.0096; }
+            else if (abs(S - 8.0) < 0.2) { w0 = 0.0148; w1 = 0.0068; }
+            else if (abs(S - 13.0) < 0.2) { w0 = 0.0132; w1 = 0.0096; }
+            else if (abs(S - 14.0) < 0.2) { w0 = 0.0138 * (1.0 + 0.14 * sin(ti * 24.0)); w1 = 0.0082 * (1.0 + 0.12 * sin(ti * 24.0)); }
+            else if (abs(S - 15.0) < 0.2) { w0 = 0.0165; w1 = 0.0085; }
+            else if (abs(S - 16.0) < 0.2 || abs(S - 18.0) < 0.2) { w0 = 0.0145; w1 = 0.0126; }
+            else if (abs(S - 19.0) < 0.2) { w0 = 0.0118; w1 = 0.0084; }
+
+            float tw = abs(S - 8.0) < 0.2
+              ? mix(w0, w1, safePow(clamp(ti, 0.0, 1.0), 0.58))
+              : mix(w0, w1, clamp(ti, 0.0, 1.0));
+            if (abs(S - 15.0) < 0.2 && ti < 0.22) {
+              // Flared gnarled tree roots at bottom of #15
+              tw += (1.0 - smoothstep(0.0, 0.22, ti)) * 0.013 * (0.7 + 0.3 * sin(utL * 280.0));
+            }
+
+            float nx = clamp(utL / max(tw, 1e-4), -1.0, 1.0);
+            float cylLam = clamp(0.62 - nx * 0.56 + sqrt(max(1.0 - nx * nx, 0.0)) * 0.42, 0.22, 1.25);
+            vec3 tLit = ambCol + sunTint * (cylLam * 0.68);
+            float inT = smoothstep(-pa, pa, tw - abs(utL)) * step(-0.04, ti) * step(ti, 1.0);
+
+            float stonN = noise(vec2(nx * 14.0 + S, ti * 46.0));
+            vec3 tc = vec3(0.88, 0.86, 0.82) * tLit;
+
+            if (abs(S - 1.0) < 0.2) {
+              // Faceted octagonal white shingle tower + tiny entry porch on left
+              float oct = floor((nx + 1.0) * 1.5);
+              float facetSh = mix(1.06, 0.72, oct / 2.0);
+              tc = mix(vec3(0.88, 0.87, 0.84), vec3(0.96, 0.95, 0.92), stonN) * tLit * facetSh;
+              float porch1 = sbox(vec2(utL + tw + 0.0032, y - (baseY + 0.008)), vec2(0.0042, 0.008), pa);
+              col = mix(col, vec3(0.92, 0.91, 0.88) * tLit, porch1);
+              al = max(al, porch1);
+            } else if (abs(S - 2.0) < 0.2 || abs(S - 9.0) < 0.2) {
+              // Dark granite ashlar stone
+              float mortar = smoothstep(0.06, 0.20, abs(fract(ti * 18.0) - 0.5));
+              tc = mix(vec3(0.26, 0.26, 0.25), vec3(0.48, 0.46, 0.43), stonN * mortar) * tLit;
+              if (ti < 0.22) tc *= 0.74;
+            } else if (abs(S - 4.0) < 0.2) {
+              // Hercules obelisk with diagonal spiral rib & wide bastion base
+              float rib = smoothstep(0.14, 0.30, abs(fract(ti * 5.2 + nx * 0.65) - 0.5));
+              tc = mix(vec3(0.48, 0.40, 0.30), vec3(0.66, 0.57, 0.44), stonN * rib) * (ambCol + sunTint * (abs(nx) > 0.35 ? 0.55 : 0.95));
+              float bast = sbox(vec2(utL, y - (baseY + 0.004)), vec2(0.028, 0.0075), pa);
+              float watchB = sbox(vec2(utL + 0.022, y - (baseY + 0.013)), vec2(0.004, 0.0045), pa);
+              col = mix(col, vec3(0.58, 0.50, 0.40) * tLit, max(bast, watchB));
+              al = max(al, max(bast, watchB));
+            } else if (abs(S - 5.0) < 0.2) {
+              // Lindesnes: stone plinth base + white drum
+              float isStoneB = 1.0 - smoothstep(0.16, 0.22, ti);
+              tc = mix(vec3(0.92, 0.91, 0.88), vec3(0.32, 0.30, 0.28) * (0.75 + 0.35 * stonN), isStoneB) * tLit;
+            } else if (abs(S - 7.0) < 0.2) {
+              // Rubjerg Knude square plastered tower
+              float faceEdge = abs(nx) > 0.28 ? 0.68 : 1.02;
+              tc = mix(vec3(0.84, 0.82, 0.78), vec3(0.94, 0.92, 0.88), stonN) * (ambCol + sunTint * 0.65 * faceEdge);
+            } else if (abs(S - 8.0) < 0.2) {
+              // Eddystone red & white bands + granite drum
+              float redB = step(0.24, ti) * step(ti, 0.40) + step(0.56, ti) * step(ti, 0.72) + step(0.86, ti);
+              vec3 bandC = mix(vec3(0.92, 0.90, 0.86), vec3(0.76, 0.14, 0.11), clamp(redB, 0.0, 1.0));
+              if (ti < 0.12) bandC = vec3(0.34, 0.32, 0.30);
+              tc = bandC * tLit;
+            } else if (abs(S - 11.0) < 0.2) {
+              // Silver Elven Spire with helical silver relief
+              float helix = smoothstep(0.10, 0.24, abs(fract(ti * 4.5 + nx * 0.7) - 0.5));
+              tc = mix(vec3(0.72, 0.78, 0.88), vec3(0.96, 0.98, 1.0), helix) * (ambCol + sunTint * 0.62 * cylLam);
+            } else if (abs(S - 12.0) < 0.2) {
+              // Celestial Astrolabe: verdigris patina & bronze ribs + wing + gears
+              float trim = step(0.85, fract(ti * 5.0)) + step(0.78, abs(nx));
+              tc = mix(vec3(0.18, 0.44, 0.42), vec3(0.76, 0.58, 0.22), clamp(trim, 0.0, 1.0)) * tLit;
+              // Ribbed steampunk sail-wing on left
+              float wingShape = smoothstep(-pa, pa, 0.022 - abs(utL + 0.017)) * step(baseY + 0.018, y) * smoothstep(-pa, pa, baseY + 0.056 - y) * step(0.0, (y - baseY - 0.018) - abs(utL + 0.008) * 0.4);
+              float ribs = step(0.65, abs(sin((utL + y * 0.5) * 320.0)));
+              col = mix(col, mix(vec3(0.30, 0.24, 0.18), vec3(0.78, 0.60, 0.26), ribs) * tLit, wingShape * 0.9);
+              al = max(al, wingShape);
+            } else if (abs(S - 13.0) < 0.2) {
+              // Obsidian fortress + spiked copper bands
+              float bandCu = step(0.32, ti) * step(ti, 0.39) + step(0.66, ti) * step(ti, 0.73);
+              tc = mix(vec3(0.09, 0.09, 0.12) * (0.65 + 0.6 * stonN), vec3(0.64, 0.34, 0.14), clamp(bandCu, 0.0, 1.0)) * tLit;
+            } else if (abs(S - 14.0) < 0.2) {
+              // Pearlescent conch spiral
+              float groove = 0.5 + 0.5 * sin(ti * 24.0 + nx * 1.4);
+              tc = mix(vec3(0.82, 0.66, 0.74), vec3(0.98, 0.88, 0.90), groove) * tLit;
+            } else if (abs(S - 15.0) < 0.2) {
+              // Ancient gnarled tree trunk + glowing windows + lush emerald canopy
+              float bark = noise(vec2(nx * 20.0, ti * 60.0));
+              tc = mix(vec3(0.18, 0.13, 0.08), vec3(0.36, 0.27, 0.18), bark) * tLit;
+              float crWin = sbox(vec2(utL, y - (baseY + 0.036)), vec2(0.0024, 0.0068), pa);
+              tc = mix(tc, vec3(1.0, 0.74, 0.25) * (1.2 + duskWin * 2.4), crWin);
+              // Emerald foliage clusters left & right of upper trunk
+              float leafL = sdot(vec2(utL + 0.017, y - (baseY + 0.050)), 0.013, pa) + sdot(vec2(utL + 0.024, y - (baseY + 0.042)), 0.009, pa);
+              float leafR = sdot(vec2(utL - 0.017, y - (baseY + 0.051)), 0.012, pa) + sdot(vec2(utL - 0.023, y - (baseY + 0.043)), 0.009, pa);
+              float leaves = clamp(leafL + leafR, 0.0, 1.0);
+              vec3 lCol = mix(vec3(0.06, 0.20, 0.08), vec3(0.16, 0.38, 0.14), noise(vec2(u * 400.0, y * 400.0))) * (ambCol + sunTint * 0.52 * sideShade);
+              col = mix(col, lCol, leaves);
+              al = max(al, leaves);
+            } else if (abs(S - 16.0) < 0.2 || abs(S - 18.0) < 0.2) {
+              // Medieval cobblestone / Norman buttressed masonry
+              float mortar = smoothstep(0.07, 0.22, abs(fract(ti * 15.0) - 0.5));
+              tc = mix(vec3(0.28, 0.26, 0.23), vec3(0.52, 0.48, 0.42), stonN * mortar) * tLit;
+              if (abs(S - 18.0) < 0.2) {
+                // Exterior stairs & buttress plinth
+                float stSteps = smoothstep(-pa, pa, 0.022 - utL) * step(0.006, utL) * step(0.005, y) * smoothstep(-pa, pa, 0.028 - (utL - 0.006) * 0.9 - y);
+                col = mix(col, vec3(0.42, 0.38, 0.33) * tLit, stSteps);
+                al = max(al, stSteps);
+              }
+            } else if (abs(S - 19.0) < 0.2 || abs(S - 20.0) < 0.2) {
+              // Pale medieval limestone
+              float mortar = smoothstep(0.07, 0.22, abs(fract(ti * 16.0) - 0.5));
+              tc = mix(vec3(0.46, 0.44, 0.38), vec3(0.68, 0.64, 0.55), stonN * mortar) * tLit;
+            } else {
+              // Clean white painted masonry (#3, #6, #10)
+              tc = mix(vec3(0.88, 0.87, 0.83), vec3(0.96, 0.95, 0.92), stonN) * tLit;
+            }
+
+            // Tower windows / arrow-slits
+            if (abs(S - 11.0) > 0.2 && abs(S - 14.0) > 0.2 && abs(S - 15.0) > 0.2) {
+              float twW = (step(abs(utL), 0.0012) * (step(0.32, ti) * step(ti, 0.40) + step(0.60, ti) * step(ti, 0.68)));
+              vec3 twCol = mix(vec3(0.10, 0.12, 0.15) * tLit, vec3(1.0, 0.76, 0.34) * (1.0 + duskWin * 2.5), duskWin);
+              tc = mix(tc, twCol, clamp(twW, 0.0, 1.0));
+            }
+
+            col = mix(col, tc, inT);
+            al = max(al, inT);
+
+            // Overhanging wooden balconies on #20
+            if (abs(S - 20.0) < 0.2) {
+              float balcY = baseY + hTower * 0.46;
+              float bL = sbox(vec2(utL + 0.011, y - balcY), vec2(0.0065, 0.005), pa);
+              float bR = sbox(vec2(utL - 0.011, y - balcY), vec2(0.0065, 0.005), pa);
+              float bMask = max(bL, bR);
+              col = mix(col, vec3(0.36, 0.24, 0.14) * tLit, bMask);
+              al = max(al, bMask);
+            }
+
+            // ==========================================================
+            // TOP LANTERN / GALLERY / CROWN / BRAZIER (PER STYLE 1..20)
+            // ==========================================================
+            if (abs(S - 11.0) < 0.2) {
+              // Floating glowing elven diamond crystal above gothic arches
+              float archTop = sbox(vec2(utL, y - (topY + 0.005)), vec2(0.009, 0.006), pa);
+              float pillars = max(sbox(vec2(utL + 0.006, y - (topY + 0.006)), vec2(0.0016, 0.007), pa), sbox(vec2(utL - 0.006, y - (topY + 0.006)), vec2(0.0016, 0.007), pa));
+              col = mix(col, vec3(0.88, 0.92, 0.98) * tLit, max(archTop * 0.4, pillars));
+              al = max(al, pillars);
+              float bob = sin(uTime * 2.0) * 0.0015;
+              vec2 cPos = vec2(utL, y - (topY + 0.020 + bob));
+              float dDia = smoothstep(-pa, pa, 0.0075 - (abs(cPos.x) * 1.45 + abs(cPos.y) * 0.72));
+              vec3 cGem = mix(vec3(0.18, 0.90, 0.96), vec3(0.95, 1.0, 0.85), sdot(cPos, 0.004, pa)) * (1.6 + duskWin * 2.8);
+              col = mix(col, cGem, dDia);
+              al = max(al, dDia);
+            } else if (abs(S - 12.0) < 0.2) {
+              // Giant glowing golden astrolabe sphere lens
+              float sph = sdot(vec2(utL, y - lanPos.y), 0.0105, pa);
+              float ring = smoothstep(-pa, pa, 0.0014 - abs(length(vec2(utL, y - lanPos.y)) - 0.0115));
+              vec3 lGold = mix(vec3(0.98, 0.74, 0.22), vec3(1.0, 0.96, 0.72), sdot(vec2(utL, y - lanPos.y), 0.006, pa)) * (1.1 + duskWin * 2.4);
+              col = mix(col, lGold, sph);
+              col = mix(col, vec3(0.76, 0.54, 0.18) * tLit, ring);
+              al = max(al, max(sph, ring));
+            } else if (abs(S - 14.0) < 0.2) {
+              // Coral antlers holding luminous giant pearl
+              float antlerL = sseg(vec2(utL, y), vec2(-0.006, topY - 0.002), vec2(-0.012, topY + 0.013), 0.0016, pa);
+              float antlerR = sseg(vec2(utL, y), vec2(0.006, topY - 0.002), vec2(0.012, topY + 0.013), 0.0016, pa);
+              col = mix(col, vec3(0.96, 0.56, 0.64) * tLit, max(antlerL, antlerR));
+              al = max(al, max(antlerL, antlerR));
+              float pearl = sdot(vec2(utL, y - lanPos.y), 0.0092, pa);
+              vec3 pCol = mix(vec3(0.92, 0.86, 0.96), vec3(1.0, 0.96, 0.99), sdot(vec2(utL + 0.002, y - lanPos.y - 0.002), 0.005, pa)) * (1.0 + duskWin * 2.2);
+              col = mix(col, pCol, pearl);
+              al = max(al, pearl);
+            } else if (abs(S - 15.0) < 0.2) {
+              // Gold & emerald crown lantern on tree
+              float crn = sbox(vec2(utL, y - lanPos.y), vec2(0.0082, 0.0062), pa);
+              float crDome = step(topY + 0.013, y) * smoothstep(-pa, pa, 0.0095 * max(0.0, 1.0 - (y - topY - 0.013) / 0.0085) - abs(utL));
+              vec3 emC = mix(vec3(0.14, 0.86, 0.42), vec3(0.85, 1.0, 0.55), sdot(vec2(utL, y - lanPos.y), 0.004, pa)) * (1.2 + duskWin * 2.4);
+              col = mix(col, emC, crn);
+              col = mix(col, vec3(0.72, 0.56, 0.18) * tLit, crDome);
+              al = max(al, max(crn, crDome));
+            } else if (abs(S - 13.0) < 0.2 || abs(S - 16.0) < 0.2 || abs(S - 18.0) < 0.2 || abs(S - 20.0) < 0.2) {
+              // Medieval / dragonfire open flame braziers + crane (#19 handled separately)
+              // Battlements
+              float merlons = sbox(vec2(utL, y - (topY + 0.002)), vec2(w1 + 0.0012, 0.0032), pa) * step(0.2, abs(sin(utL * 780.0)));
+              col = mix(col, tc * 0.95, merlons);
+              al = max(al, merlons);
+
+              vec2 bPos = vec2(utL, y - (topY + 0.009));
+              if (abs(S - 16.0) < 0.2) {
+                // Suspended iron basket on gibbet arm
+                float post = sbox(vec2(utL + 0.006, y - (topY + 0.011)), vec2(0.0009, 0.010), pa);
+                float arm = sbox(vec2(utL, y - (topY + 0.0205)), vec2(0.007, 0.0008), pa);
+                col = mix(col, vec3(0.14, 0.14, 0.16), max(post, arm));
+                al = max(al, max(post, arm));
+                bPos = vec2(utL - 0.005, y - (topY + 0.012));
+              }
+              float cage = sbox(bPos, vec2(0.0052, 0.0038), pa);
+              col = mix(col, vec3(0.12, 0.12, 0.14), cage * 0.85);
+              al = max(al, cage);
+
+              float fWave = sin(bPos.y * 550.0 - uTime * 8.5 + bPos.x * 420.0) * 0.0018;
+              float flameH = 0.0135 * (0.85 + 0.25 * sin(uTime * 6.0 + S));
+              float flame = step(0.0, bPos.y) * smoothstep(-pa, pa, 0.0058 * max(0.0, 1.0 - bPos.y / flameH) - abs(bPos.x + fWave));
+              vec3 flCol = abs(S - 13.0) < 0.2
+                ? mix(vec3(0.15, 0.60, 1.0), vec3(0.85, 0.98, 1.0), 1.0 - clamp(bPos.y / flameH, 0.0, 1.0))
+                : mix(vec3(1.0, 0.44, 0.08), vec3(1.0, 0.94, 0.56), 1.0 - clamp(bPos.y / flameH, 0.0, 1.0));
+              col = mix(col, flCol * 2.4, flame);
+              al = max(al, flame);
+            } else {
+              // Standard & custom gallery + glazed lantern + cupola/spire (#1..#10, #17, #19)
+              float galW = abs(S - 5.0) < 0.2 ? w1 + 0.0035 : w1 + 0.0026;
+              float galColorMix = (abs(S - 1.0) < 0.2 || abs(S - 5.0) < 0.2 || abs(S - 8.0) < 0.2) ? 1.0 : 0.0;
+              vec3 galCol = mix(vec3(0.12, 0.14, 0.16), vec3(0.72, 0.14, 0.11), galColorMix) * tLit;
+              float inGal = sbox(vec2(utL, y - (topY + 0.0014)), vec2(galW, 0.0020), pa);
+              col = mix(col, galCol, inGal);
+              al = max(al, inGal);
+
+              float lanH = abs(S - 5.0) < 0.2 ? 0.0115 : 0.0085;
+              float lanW = w1 * 0.62;
+              float inLan = sbox(vec2(utL, y - lanPos.y), vec2(lanW, lanH * 0.5), pa);
+              float mullions = step(0.72, abs(sin(utL * 980.0)));
+              vec3 glassC = mix(vec3(0.12, 0.18, 0.24) * tLit, vec3(1.0, 0.84, 0.44) * (1.6 + duskWin * 3.0), clamp(sunsetF * 0.8 + nightF, 0.0, 1.0));
+              col = mix(col, mix(glassC, galCol, mullions * 0.72), inLan);
+              al = max(al, inLan);
+
+              // Roof cupola + spire
+              float rBase = topY + 0.003 + lanH;
+              float rHeight = 0.0085;
+              float inCup = step(rBase, y) * smoothstep(-pa, pa, (lanW + 0.0018) * max(0.0, 1.0 - (y - rBase) / rHeight) - abs(utL));
+              float spire = sbox(vec2(utL, y - (rBase + rHeight + 0.002)), vec2(0.0005, 0.003), pa);
+              vec3 roofCol = (abs(S - 1.0) < 0.2 || abs(S - 5.0) < 0.2 || abs(S - 8.0) < 0.2)
+                ? vec3(0.74, 0.14, 0.11)
+                : (abs(S - 19.0) < 0.2 ? vec3(0.16, 0.46, 0.40) : vec3(0.14, 0.16, 0.18));
+              col = mix(col, roofCol * tLit, max(inCup, spire));
+              al = max(al, max(inCup, spire));
+
+              // #19 Hanseatic crane arm + coal bucket on left
+              if (abs(S - 19.0) < 0.2) {
+                float arm = sseg(vec2(utL, y), vec2(-0.007, topY - 0.004), vec2(-0.028, topY + 0.018), 0.0010, pa);
+                float rope = sseg(vec2(utL, y), vec2(-0.027, topY + 0.017), vec2(-0.027, baseY + 0.014), 0.0004, pa);
+                float bucket = sbox(vec2(utL + 0.027, y - (baseY + 0.012)), vec2(0.0024, 0.0024), pa);
+                col = mix(col, vec3(0.28, 0.22, 0.16) * tLit, clamp(arm + rope + bucket, 0.0, 1.0));
+                al = max(al, clamp(arm + rope + bucket, 0.0, 1.0));
+              }
+            }
+          }
+
+          // Smooth exponential optical lighthouse beam & bloom glow
+          float beamStr = dayF * 0.04 + sunsetF * 0.72 + nightF * 1.35;
+          float ux = u - lanPos.x;
+          float dy = y - lanPos.y;
+          if (isFlameBeacon > 0.5) {
             float flick = 0.85 + 0.22 * sin(uTime * 6.5 + S);
-            glow += fCol * exp(-(ux * ux + dy * dy) / (0.017 * 0.017)) * beamStr * 1.15 * flick;
+            glow += beamCol * exp(-(ux * ux + dy * dy) / (0.016 * 0.016)) * beamStr * 1.15 * flick;
           } else {
-            float bPhase = uTime * 0.75 + S * 0.9;
+            float bPhase = uTime * 0.55 + S * 0.9;
             float d = cos(bPhase), sn = sin(bPhase);
-            float along = ux / (d * 0.78 + (d < 0.0 ? -0.03 : 0.03));
-            float vis = smoothstep(-0.35, 0.25, sn) * step(0.0, along) * step(along, 1.15);
-            float wd = 0.0042 + 0.0125 * along * along;
+            float along = ux / (d * 0.48 + (d < 0.0 ? -0.025 : 0.025));
+            float vis = smoothstep(-0.35, 0.25, sn) * smoothstep(0.0, 0.035, along) * (1.0 - smoothstep(0.45, 1.45, along));
+            float wd = 0.0038 + 0.0115 * along * along;
             float dyW = dy / wd;
-            vec3 beamCol = abs(S - 11.0) < 0.2
-              ? vec3(0.25, 0.90, 1.0)
-              : (abs(S - 15.0) < 0.2 ? vec3(0.25, 0.96, 0.45) : (abs(S - 14.0) < 0.2 ? vec3(1.0, 0.58, 0.86) : vec3(1.0, 0.76, 0.36)));
-            glow += beamCol * vis * exp(-(dyW * dyW)) * (1.0 - along * 0.75) * beamStr * 0.95;
-            glow += beamCol * exp(-(ux * ux + dy * dy) / (0.012 * 0.012)) * (0.20 + beamStr * 0.85);
+            glow += beamCol * vis * exp(-(dyW * dyW)) * exp(-along * 2.4) * beamStr * 0.95;
+            glow += beamCol * exp(-(ux * ux + dy * dy) / (0.011 * 0.011)) * (0.18 + beamStr * 0.82);
           }
 
           return vec4(col, al);
@@ -669,8 +1112,8 @@
 
         void main() {
           vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / max(uRes.y, 2.0);
-          float camShiftY = uFrameMode > 0.5 ? 0.045 : 0.055;
-          float fovScale = uFrameMode > 0.5 ? 0.34 : 0.30;
+          float camShiftY = uFrameMode > 0.5 ? 0.035 : 0.046;
+          float fovScale = uFrameMode > 0.5 ? 0.34 : 0.28;
           vec3 rd = normalize(vec3(uv.x * fovScale, uv.y * fovScale + camShiftY, 1.0));
 
           vec3 c;
@@ -688,7 +1131,7 @@
             vec3 refl = skyAt(rr);
             vec3 g2;
             vec4 ob2 = sampleLighthouse(rr, g2);
-            refl = mix(refl, ob2.rgb, ob2.a) + g2 * 0.68;
+            refl = mix(refl, ob2.rgb, ob2.a) + g2 * 0.65;
             vec3 body = uTod < 0.5 ? vec3(0.012, 0.085, 0.16) : (uTod < 1.5 ? vec3(0.018, 0.036, 0.072) : vec3(0.004, 0.010, 0.025));
             c = mix(body, refl, F);
             vec3 ld = uTod < 1.5 ? sunDir() : normalize(vec3(-0.28, 0.14, 0.95));
@@ -706,17 +1149,6 @@
         }
       `;
 
-      const spriteTextures = new Map();
-
-      function loadImage(src) {
-        return new Promise((resolve, reject) => {
-          const img = new Image();
-          img.onload = () => resolve(img);
-          img.onerror = reject;
-          img.src = src;
-        });
-      }
-
       if (!gl) {
         const err = document.getElementById('gl-error');
         err.style.display = 'block';
@@ -730,17 +1162,6 @@
             throw new Error(gl.getShaderInfoLog(sh));
           }
           return sh;
-        }
-        function uploadImageTexture(unit, img) {
-          const tex = gl.createTexture();
-          gl.activeTexture(unit);
-          gl.bindTexture(gl.TEXTURE_2D, tex);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-          return tex;
         }
 
         try {
@@ -760,38 +1181,10 @@
           gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
           const uRes = gl.getUniformLocation(prog, 'uRes');
-          const uLanternOff = gl.getUniformLocation(prog, 'uLanternOff');
           const uTime = gl.getUniformLocation(prog, 'uTime');
           const uStyle = gl.getUniformLocation(prog, 'uStyle');
           const uTod = gl.getUniformLocation(prog, 'uTod');
           const uFrameMode = gl.getUniformLocation(prog, 'uFrameMode');
-          const uHasTex = gl.getUniformLocation(prog, 'uHasTex');
-          const uAlb = gl.getUniformLocation(prog, 'uAlb');
-          const uEmit = gl.getUniformLocation(prog, 'uEmit');
-
-          gl.uniform1i(uAlb, 0);
-          gl.uniform1i(uEmit, 1);
-
-          function ensureSprite(id) {
-            if (spriteTextures.has(id)) return spriteTextures.get(id);
-            const record = { ready: false, albTex: null, emTex: null };
-            spriteTextures.set(id, record);
-            const pad = String(id).padStart(2, '0');
-            Promise.all([
-              loadImage(`/lighthouses/sprites/lh_${pad}.png`),
-              loadImage(`/lighthouses/sprites/lh_${pad}_em.png`),
-            ]).then(([albImg, emImg]) => {
-              record.albTex = uploadImageTexture(gl.TEXTURE0, albImg);
-              record.emTex = uploadImageTexture(gl.TEXTURE1, emImg);
-              record.ready = true;
-              const entry = canvasEntries.find((c) => c.id === id);
-              if (entry) {
-                entry.renderedOnce = false;
-                drawEntry(entry, 1.5);
-              }
-            }).catch(() => {});
-            return record;
-          }
 
           const io = new IntersectionObserver((entries) => {
             entries.forEach((ent) => {
@@ -800,33 +1193,20 @@
             });
           }, { threshold: 0.05 });
 
-          canvasEntries.forEach((entry) => {
-            io.observe(entry.canvas);
-            ensureSprite(entry.id);
-          });
+          canvasEntries.forEach((entry) => io.observe(entry.canvas));
 
           function drawEntry(entry, tSec) {
-            const rec = ensureSprite(entry.id);
-            if (rec.ready) {
-              gl.activeTexture(gl.TEXTURE0);
-              gl.bindTexture(gl.TEXTURE_2D, rec.albTex);
-              gl.activeTexture(gl.TEXTURE1);
-              gl.bindTexture(gl.TEXTURE_2D, rec.emTex);
-            }
             const todVal = currentTod === 'day' ? 0.0 : (currentTod === 'sunset' ? 1.0 : 2.0);
             const fmVal = currentFrame === 'wallpaper' ? 1.0 : 0.0;
-            const [lx, ly] = LANTERN_CENTERS[entry.id] || [256, 90];
             gl.viewport(0, 0, offscreen.width, offscreen.height);
             gl.uniform2f(uRes, offscreen.width, offscreen.height);
-            gl.uniform2f(uLanternOff, (lx - 256) / TEX_SIZE, ly / TEX_SIZE);
             gl.uniform1f(uTime, tSec);
             gl.uniform1f(uStyle, entry.id);
             gl.uniform1f(uTod, todVal);
             gl.uniform1f(uFrameMode, fmVal);
-            gl.uniform1f(uHasTex, rec.ready ? 1.0 : 0.0);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
             entry.ctx2d.drawImage(offscreen, 0, 0);
-            if (rec.ready) entry.renderedOnce = true;
+            entry.renderedOnce = true;
           }
 
           let idx = 0;

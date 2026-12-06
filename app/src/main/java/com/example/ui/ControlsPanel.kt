@@ -53,7 +53,6 @@ import androidx.compose.material.icons.rounded.WbTwilight
 import android.content.Intent
 import android.net.Uri
 import kotlin.math.abs
-import com.example.simulation.AtmosphereMath
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.platform.LocalContext
