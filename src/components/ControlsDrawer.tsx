@@ -12,6 +12,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Ship,
   Shuffle,
   SlidersHorizontal,
   Sparkles,
@@ -19,7 +20,7 @@ import {
   Waves,
   X,
 } from 'lucide-react';
-import { formatHours } from '../simulation/atmosphere';
+import { formatHours, wrapDeg } from '../simulation/atmosphere';
 import { SUNSET_VARIANT_ORDER, SUNSET_VARIANTS } from '../simulation/sunsets';
 import {
   SHIP_CATALOG,
@@ -85,6 +86,7 @@ interface ControlsDrawerProps {
   onUpdateState: (patch: Partial<SeaState>, bumpTime?: boolean) => void;
   onCityQueryChange: (q: string) => void;
   onSearchCity: () => void;
+  onOpenShipsInspector3D?: () => void;
 }
 
 function SliderRow({
@@ -158,6 +160,7 @@ export function ControlsDrawer({
   onUpdateState,
   onCityQueryChange,
   onSearchCity,
+  onOpenShipsInspector3D,
 }: ControlsDrawerProps) {
   const [activeTab, setActiveTab] = useState<'sunset' | 'weather' | 'ships' | 'lighthouse' | 'scene'>('sunset');
 
@@ -534,9 +537,18 @@ export function ControlsDrawer({
                         <line x1="160" y1="4" x2="160" y2="40" stroke="white" strokeOpacity="0.22" strokeDasharray="4 4" strokeWidth="1.2" />
                         <line x1="240" y1="4" x2="240" y2="40" stroke="white" strokeOpacity="0.22" strokeDasharray="4 4" strokeWidth="1.2" />
                         <line x1="0" y1="27" x2="320" y2="27" stroke="white" strokeOpacity="0.45" strokeWidth="1.3" />
-                        {/* Маяк в 4-й четверти (~83%) */}
-                        <rect x="262.5" y="10" width="6" height="17" fill="#ECE8DF" />
-                        <circle cx="265.5" cy="9" r="3" fill="#FFE082" />
+                        {/* Маяк (реальная позиция на горизонте относительно камеры) */}
+                        {(() => {
+                          const lhFracRaw = 0.5 + wrapDeg(268 - seaState.cam) / 22;
+                          const lhX = Math.max(6, Math.min(314, lhFracRaw * 320));
+                          const lhInView = lhFracRaw >= 0 && lhFracRaw <= 1;
+                          return (
+                            <>
+                              <rect x={lhX - 3} y="10" width="6" height="17" fill="#ECE8DF" fillOpacity={lhInView ? 1 : 0.45} />
+                              <circle cx={lhX} cy="9" r="3" fill="#FFE082" fillOpacity={lhInView ? 1 : 0.4} />
+                            </>
+                          );
+                        })()}
                         {/* Точка захода солнца вдоль воды */}
                         <circle
                           cx={Math.max(10, Math.min(310, seaState.sunsetWaterPos * 320))}
@@ -554,6 +566,10 @@ export function ControlsDrawer({
                           strokeWidth="1.3"
                         />
                       </svg>
+
+                      <p className="text-[10px] leading-snug text-slate-300/75">
+                        Пунктир: четверти кадра (25% / 50% / 75%) · Башня маяка показывает его реальное место на горизонте
+                      </p>
 
                       <SliderRow
                         label="Вход в воду"
@@ -638,9 +654,18 @@ export function ControlsDrawer({
                         <line x1="160" y1="4" x2="160" y2="40" stroke="white" strokeOpacity="0.22" strokeDasharray="4 4" strokeWidth="1.2" />
                         <line x1="240" y1="4" x2="240" y2="40" stroke="white" strokeOpacity="0.22" strokeDasharray="4 4" strokeWidth="1.2" />
                         <line x1="0" y1="27" x2="320" y2="27" stroke="white" strokeOpacity="0.45" strokeWidth="1.3" />
-                        {/* Маяк в 4-й четверти (~83%) */}
-                        <rect x="262.5" y="10" width="6" height="17" fill="#ECE8DF" />
-                        <circle cx="265.5" cy="9" r="3" fill="#FFE082" />
+                        {/* Маяк (реальная позиция на горизонте относительно камеры) */}
+                        {(() => {
+                          const lhFracRaw = 0.5 + wrapDeg(268 - seaState.cam) / 22;
+                          const lhX = Math.max(6, Math.min(314, lhFracRaw * 320));
+                          const lhInView = lhFracRaw >= 0 && lhFracRaw <= 1;
+                          return (
+                            <>
+                              <rect x={lhX - 3} y="10" width="6" height="17" fill="#ECE8DF" fillOpacity={lhInView ? 1 : 0.45} />
+                              <circle cx={lhX} cy="9" r="3" fill="#FFE082" fillOpacity={lhInView ? 1 : 0.4} />
+                            </>
+                          );
+                        })()}
                         {/* Точка луны вдоль воды */}
                         <circle
                           cx={Math.max(10, Math.min(310, seaState.moonWaterPos * 320))}
@@ -658,6 +683,10 @@ export function ControlsDrawer({
                           strokeWidth="1.2"
                         />
                       </svg>
+
+                      <p className="text-[10px] leading-snug text-slate-300/75">
+                        Пунктир: четверти кадра (25% / 50% / 75%) · Башня маяка показывает его реальное место на горизонте
+                      </p>
 
                       <SliderRow
                         label="Положение луны"
@@ -962,6 +991,17 @@ export function ControlsDrawer({
                   <p className="text-[11px] leading-snug text-slate-300/80">
                     В штиль и при слабом ветре (&lt; 18%) вёсла выходят в уключины и гребут, а при свежем ветре убираются внутрь судна.
                   </p>
+
+                  {onOpenShipsInspector3D && (
+                    <button
+                      type="button"
+                      onClick={onOpenShipsInspector3D}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-sky-300/35 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/20"
+                    >
+                      <Ship className="h-3.5 w-3.5 text-sky-300" />
+                      <span>Рассмотреть корабли в 3D (360°)</span>
+                    </button>
+                  )}
                 </div>
               </>
             )}
@@ -1055,6 +1095,14 @@ export function ControlsDrawer({
                   <p className="text-[11px] leading-snug text-slate-300/80">
                     Маяк стоит на каменной гряде в правой части кадра. В сумерки и ночью зажигаются фонарь и тёплые окна домика.
                   </p>
+
+                  <a
+                    href="/lighthouses.html"
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-300/35 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20"
+                  >
+                    <Lightbulb className="h-3.5 w-3.5 text-amber-300" />
+                    <span>Открыть галерею 20 маяков</span>
+                  </a>
                 </div>
               </div>
             )}

@@ -50,9 +50,13 @@ import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.WbTwilight
+import android.content.Intent
+import android.net.Uri
 import kotlin.math.abs
+import com.example.simulation.AtmosphereMath
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -699,14 +703,17 @@ private fun SkyTabContent(
                                 end = Offset(w, horizonY),
                                 strokeWidth = 1.5f,
                             )
-                            val lhX = w * 0.83f
+                            val lhRelDeg = AtmosphereMath.wrapDeg(268.0 - s.cam)
+                            val lhFracRaw = (0.5f + (lhRelDeg / 22.0).toFloat())
+                            val lhX = (w * lhFracRaw).coerceIn(6f, w - 6f)
+                            val lhColor = if (lhFracRaw in 0f..1f) Color(0xFFECE8DF) else Color(0x88ECE8DF)
                             drawRect(
-                                color = Color(0xFFECE8DF),
+                                color = lhColor,
                                 topLeft = Offset(lhX - 3f, horizonY - 18f),
                                 size = Size(6f, 18f),
                             )
                             drawCircle(
-                                color = Color(0xFFFFE082),
+                                color = if (lhFracRaw in 0f..1f) Color(0xFFFFE082) else Color(0x66FFE082),
                                 radius = 3.5f,
                                 center = Offset(lhX, horizonY - 19f),
                             )
@@ -728,6 +735,11 @@ private fun SkyTabContent(
                                 style = Stroke(width = 1.5f),
                             )
                         }
+                        Text(
+                            text = stringResource(R.string.minimap_legend),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SeaFoamInk.copy(alpha = 0.65f),
+                        )
                         SeaSliderRow(
                             label = stringResource(R.string.label_sunset_water),
                             icon = Icons.Rounded.WbSunny,
@@ -873,14 +885,16 @@ private fun SkyTabContent(
                                 end = Offset(w, horizonY),
                                 strokeWidth = 1.5f,
                             )
-                            val lhX = w * 0.83f
+                            val lhRelDeg = AtmosphereMath.wrapDeg(268.0 - s.cam)
+                            val lhFracRaw = (0.5f + (lhRelDeg / 22.0).toFloat())
+                            val lhX = (w * lhFracRaw).coerceIn(6f, w - 6f)
                             drawRect(
-                                color = Color(0xFFCFD8E6),
+                                color = if (lhFracRaw in 0f..1f) Color(0xFFCFD8E6) else Color(0x77CFD8E6),
                                 topLeft = Offset(lhX - 3f, horizonY - 18f),
                                 size = Size(6f, 18f),
                             )
                             drawCircle(
-                                color = Color(0xFFFFE082),
+                                color = if (lhFracRaw in 0f..1f) Color(0xFFFFE082) else Color(0x66FFE082),
                                 radius = 3.5f,
                                 center = Offset(lhX, horizonY - 19f),
                             )
@@ -902,6 +916,11 @@ private fun SkyTabContent(
                                 style = Stroke(width = 1.4f),
                             )
                         }
+                        Text(
+                            text = stringResource(R.string.minimap_legend),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SeaFoamInk.copy(alpha = 0.65f),
+                        )
                         SeaSliderRow(
                             label = stringResource(R.string.label_moon_water),
                             icon = Icons.Rounded.NightsStay,
@@ -1994,6 +2013,38 @@ private fun ShipsTabContent(
         color = SeaFoamInk.copy(alpha = 0.72f),
         modifier = Modifier.padding(top = 2.dp),
     )
+
+    val shipsContext = LocalContext.current
+    OutlinedButton(
+        onClick = {
+            try {
+                val uri = Uri.parse("https://ais-pre-prpid2lba57uqgpc5rvjrl-1020569512820.europe-west2.run.app/?view=ships3d")
+                shipsContext.startActivity(
+                    Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            } catch (_: Exception) {
+            }
+        },
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, SkyCyan.copy(alpha = 0.45f)),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("ships_inspector_3d_link"),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Sailing,
+            contentDescription = null,
+            tint = SkyCyan,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = stringResource(R.string.action_ships_inspector_3d),
+            style = MaterialTheme.typography.labelMedium,
+            color = SkyCyan,
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -2107,6 +2158,38 @@ private fun LighthouseTabContent(
             selected = s.lhMode == LighthouseMode.FAST,
             onClick = { onSelectLhMode(LighthouseMode.FAST) },
             testTag = "lh_mode_fast",
+        )
+    }
+
+    val lhContext = LocalContext.current
+    OutlinedButton(
+        onClick = {
+            try {
+                val uri = Uri.parse("https://ais-pre-prpid2lba57uqgpc5rvjrl-1020569512820.europe-west2.run.app/lighthouses.html")
+                lhContext.startActivity(
+                    Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            } catch (_: Exception) {
+            }
+        },
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, SunAmber.copy(alpha = 0.45f)),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("lighthouses_gallery_link"),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Lightbulb,
+            contentDescription = null,
+            tint = SunAmber,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = stringResource(R.string.action_lighthouses_gallery),
+            style = MaterialTheme.typography.labelMedium,
+            color = SunAmber,
         )
     }
 }

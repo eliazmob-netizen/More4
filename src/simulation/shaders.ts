@@ -558,10 +558,10 @@ vec4 objects(vec3 rd, out vec3 glow) {
         float b = uTime * spd + float(i) * 3.14159;
         float d = cos(b), sn = sin(b);
         float along = u2 / (d * 0.7 + (d < 0.0 ? -0.03 : 0.03));
-        float vis = smoothstep(-0.4, 0.2, sn) * step(0.0, along) * step(along, 1.2);
+        float vis = smoothstep(-0.4, 0.2, sn) * smoothstep(0.0, 0.035, along) * (1.0 - smoothstep(0.45, 1.45, along));
         float wd = 0.004 + 0.012 * along * along;
         float dyw = dy / wd;
-        glow += vec3(1.0, 0.9, 0.65) * vis * exp(-(dyw * dyw)) * (1.0 - along * 0.8) * uNight * 1.35;
+        glow += vec3(1.0, 0.9, 0.65) * vis * exp(-(dyw * dyw)) * exp(-along * 2.4) * uNight * 1.35;
       }
       float fl = safePow(max(sin(uTime * spd), 0.0), 24.0) + safePow(max(-sin(uTime * spd), 0.0), 24.0);
       glow += vec3(1.0, 0.85, 0.6) * exp(-(u2 * u2 + dy * dy) / (0.03 * 0.03)) * fl * uNight * 4.0;
@@ -569,10 +569,10 @@ vec4 objects(vec3 rd, out vec3 glow) {
       float b = uLH.z;
       float d = cos(b), sn = sin(b);
       float along = u2 / (d * 0.7 + (d < 0.0 ? -0.03 : 0.03));
-      float vis = smoothstep(-0.4, 0.2, sn) * step(0.0, along) * step(along, 1.2);
+      float vis = smoothstep(-0.4, 0.2, sn) * smoothstep(0.0, 0.035, along) * (1.0 - smoothstep(0.45, 1.45, along));
       float wd = 0.004 + 0.012 * along * along;
       float dyw = dy / wd;
-      glow += vec3(1.0, 0.9, 0.65) * vis * exp(-(dyw * dyw)) * (1.0 - along * 0.8) * uNight * 1.45;
+      glow += vec3(1.0, 0.9, 0.65) * vis * exp(-(dyw * dyw)) * exp(-along * 2.4) * uNight * 1.45;
       float fl = safePow(max(sn, 0.0), 24.0);
       glow += vec3(1.0, 0.85, 0.6) * exp(-(u2 * u2 + dy * dy) / (0.03 * 0.03)) * fl * uNight * 4.0;
     }

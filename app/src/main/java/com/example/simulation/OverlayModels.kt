@@ -331,12 +331,68 @@ class ShipState(
     }
 
     companion object {
+        private var nearCycleIdx = 0
+
         fun spawn(near: Boolean, fast: Boolean, shipId: ShipId = ShipId.VINGILOT_LARGE, wind: Double = 0.22): ShipState {
-            val dir = if (near) 1.0 else if (Random.nextDouble() < 0.5) -1.0 else 1.0
-            val x0 = if (near) -14.0 else -dir * (48.0 + Random.nextDouble() * 26.0)
-            val z0 = if (near) 86.0 else 92.0 + Random.nextDouble() * 54.0
-            val xt = if (near) 44.0 else dir * (48.0 + Random.nextDouble() * 30.0)
-            val zt = if (near) 58.0 else 64.0 + Random.nextDouble() * 42.0
+            val mode = if (near) {
+                val idx = nearCycleIdx % 5
+                nearCycleIdx++
+                idx
+            } else {
+                Random.nextInt(5)
+            }
+            val x0: Double
+            val z0: Double
+            val xt: Double
+            val zt: Double
+            val curveVal: Double
+            when (mode) {
+                1 -> {
+                    // Horizontal pass along the horizon: Left -> Right
+                    val baseZ = if (near) 104.0 else 108.0 + Random.nextDouble() * 44.0
+                    x0 = if (near) -44.0 else -(72.0 + Random.nextDouble() * 24.0)
+                    xt = if (near) 68.0 else (76.0 + Random.nextDouble() * 24.0)
+                    z0 = baseZ
+                    zt = baseZ + (Random.nextDouble() * 14.0 - 7.0)
+                    curveVal = 0.004
+                }
+                2 -> {
+                    // Horizontal pass along the horizon: Right -> Left
+                    val baseZ = if (near) 104.0 else 108.0 + Random.nextDouble() * 44.0
+                    x0 = if (near) 44.0 else (72.0 + Random.nextDouble() * 24.0)
+                    xt = if (near) -68.0 else -(76.0 + Random.nextDouble() * 24.0)
+                    z0 = baseZ
+                    zt = baseZ + (Random.nextDouble() * 14.0 - 7.0)
+                    curveVal = -0.004
+                }
+                3 -> {
+                    // Receding diagonally away toward the distant horizon
+                    val dir = if (Random.nextDouble() < 0.5) -1.0 else 1.0
+                    x0 = if (near) -22.0 else -dir * (24.0 + Random.nextDouble() * 20.0)
+                    z0 = if (near) 64.0 else 66.0 + Random.nextDouble() * 20.0
+                    xt = if (near) 62.0 else dir * (68.0 + Random.nextDouble() * 26.0)
+                    zt = if (near) 166.0 else 165.0 + Random.nextDouble() * 40.0
+                    curveVal = dir * 0.008
+                }
+                4 -> {
+                    // Approaching from the distant horizon closer toward foreground
+                    val dir = if (Random.nextDouble() < 0.5) -1.0 else 1.0
+                    x0 = if (near) 48.0 else -dir * (66.0 + Random.nextDouble() * 24.0)
+                    z0 = if (near) 148.0 else 150.0 + Random.nextDouble() * 38.0
+                    xt = if (near) -24.0 else dir * (34.0 + Random.nextDouble() * 20.0)
+                    zt = if (near) 56.0 else 56.0 + Random.nextDouble() * 16.0
+                    curveVal = -dir * 0.008
+                }
+                else -> {
+                    // Classic diagonal sweep across view
+                    val dir = if (near) 1.0 else if (Random.nextDouble() < 0.5) -1.0 else 1.0
+                    x0 = if (near) -18.0 else -dir * (48.0 + Random.nextDouble() * 26.0)
+                    z0 = if (near) 86.0 else 92.0 + Random.nextDouble() * 54.0
+                    xt = if (near) 46.0 else dir * (48.0 + Random.nextDouble() * 30.0)
+                    zt = if (near) 58.0 else 64.0 + Random.nextDouble() * 42.0
+                    curveVal = if (near) -0.014 else dir * 0.014
+                }
+            }
             return ShipState(
                 x = x0,
                 z = z0,
@@ -344,7 +400,7 @@ class ShipState(
                 shipId = shipId,
                 fast = fast,
                 oarDeploy = if (wind < 0.18) 1.0 else 0.0,
-                curve = if (near) -0.014 else dir * 0.014,
+                curve = curveVal,
             )
         }
     }

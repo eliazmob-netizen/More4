@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -13,11 +14,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +52,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -56,6 +60,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,13 +70,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -101,6 +109,11 @@ fun SeaScreen(
     viewModel.renderer.safeTopPx = safeTopPx
     var showWallpaperSetup by remember { mutableStateOf(false) }
     var wallpaperStatus by remember { mutableStateOf(readWallpaperPlacementStatus(context)) }
+    var splashTimedOut by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(4500L)
+        splashTimedOut = true
+    }
 
     BackHandler(
         enabled = showWallpaperSetup ||
@@ -152,6 +165,69 @@ fun SeaScreen(
                 .fillMaxSize()
                 .testTag("sea_gl_surface"),
         )
+
+        AnimatedVisibility(
+            visible = !uiState.isSceneReady && !splashTimedOut && uiState.glError == null,
+            enter = fadeIn(tween(120)),
+            exit = fadeOut(tween(520)),
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_sea_sky_foreground_1795544045862),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0x6606101C),
+                                    Color(0x44102238),
+                                    Color(0xAA06101C),
+                                ),
+                            ),
+                        ),
+                )
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = GlassSurface.copy(alpha = 0.86f),
+                    border = BorderStroke(1.dp, GlassBorder),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp, vertical = 32.dp)
+                        .widthIn(max = 460.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            color = SunAmber,
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = stringResource(R.string.startup_calibrating_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = SeaFoamInk,
+                            )
+                            Text(
+                                text = stringResource(R.string.startup_calibrating_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SeaFoamInk.copy(alpha = 0.82f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
         val glErr = uiState.glError
         if (glErr != null) {
@@ -569,6 +645,20 @@ fun SeaScreen(
                 onOpenPresets = {
                     viewModel.onCloseGuide()
                     viewModel.onOpenPresets()
+                },
+                isCheckingUpdates = uiState.isCheckingUpdates,
+                updateStatusText = uiState.updateStatusText,
+                updateApkUrl = uiState.updateApkUrl,
+                onCheckUpdates = viewModel::onCheckUpdates,
+                onDownloadUpdate = { url ->
+                    try {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(intent)
+                    } catch (_: Exception) {
+                        Toast.makeText(context, "Не удалось открыть ссылку загрузки", Toast.LENGTH_SHORT).show()
+                    }
                 },
             )
         }

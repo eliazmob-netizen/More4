@@ -48,6 +48,7 @@ interface SeaCanvasProps {
   onDoubleTapReset: () => void;
   onAdvanceSunsetSymphony: () => void;
   onTelemetry: (stats: FpsStats, elDeg: number, simHours: number, palette: SunsetPalette) => void;
+  onReady?: () => void;
 }
 
 export function SeaCanvas({
@@ -59,6 +60,7 @@ export function SeaCanvas({
   onDoubleTapReset,
   onAdvanceSunsetSymphony,
   onTelemetry,
+  onReady,
 }: SeaCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [glError, setGlError] = useState<string | null>(null);
@@ -69,8 +71,8 @@ export function SeaCanvas({
   exploreRef.current = exploreLook;
   const timeRevRef = useRef(timeRevision);
   const spawnRef = useRef(spawnShipRequest);
-  const callbacksRef = useRef({ onDragLook, onDoubleTapReset, onAdvanceSunsetSymphony, onTelemetry });
-  callbacksRef.current = { onDragLook, onDoubleTapReset, onAdvanceSunsetSymphony, onTelemetry };
+  const callbacksRef = useRef({ onDragLook, onDoubleTapReset, onAdvanceSunsetSymphony, onTelemetry, onReady });
+  callbacksRef.current = { onDragLook, onDoubleTapReset, onAdvanceSunsetSymphony, onTelemetry, onReady };
 
   const tiltTargetRef = useRef({ tx: 0, ty: 0 });
   const gyroRef = useRef({ yawG: 0, pitG: 0, roll: 0, head0: null as number | null });
@@ -207,10 +209,22 @@ export function SeaCanvas({
       ema = qm === 'eco' ? 33.3 : 16.6;
     };
 
+    let reportedReady = false;
+    let lastOverlayUploadMs = 0;
+
     const resizeSceneBuffers = () => {
       if (!cv) return;
-      sw = Math.max(2, Math.round(cv.width * qs));
-      sh = Math.max(2, Math.round(cv.height * qs));
+      let targetW = Math.max(2, Math.round(cv.width * qs));
+      let targetH = Math.max(2, Math.round(cv.height * qs));
+      const maxEdge = stateRef.current.qualityMode === 'eco' ? 1024 : stateRef.current.qualityMode === 'auto' ? 1440 : 1920;
+      const longest = Math.max(targetW, targetH);
+      if (longest > maxEdge) {
+        const sc = maxEdge / longest;
+        targetW = Math.max(2, Math.round(targetW * sc));
+        targetH = Math.max(2, Math.round(targetH * sc));
+      }
+      sw = targetW;
+      sh = targetH;
       ovCanvas.width = cv.width;
       ovCanvas.height = cv.height;
       if (ready && gl && fbTex && fbo) {
@@ -544,8 +558,15 @@ export function SeaCanvas({
       if (ship) {
         ship.fast = s.fastShip;
         stepShip(ship, ds, timeSec, s.wind, s.windDir, camEff);
-        const maxOffscreenX = Math.max(84, ship.z * 0.72 + 28);
-        if (ship.z < 16 || ship.z > 480 || Math.abs(ship.x) > maxOffscreenX) {
+        const panoramaActive = s.scrollMode === 'panorama' || s.gyroMode !== 'off';
+        const radialDist = Math.hypot(ship.x, ship.z);
+        const shouldCullShip = panoramaActive
+          ? radialDist < 12 || radialDist > 420
+          : (() => {
+              const maxOffscreenX = Math.max(84, ship.z * 0.72 + 28);
+              return ship.z < 16 || ship.z > 480 || Math.abs(ship.x) > maxOffscreenX;
+            })();
+        if (shouldCullShip) {
           ship = null;
           nextAutoShipMs = now + 9_000 + Math.random() * 9_000;
         }
@@ -561,20 +582,22 @@ export function SeaCanvas({
 
       const windClamped = clamp(s.wind, 0, 1);
       const bobIntensity = clamp(s.waveBob ?? 0, 0, 1);
-      const windFactor = 0.35 + 0.65 * windClamped;
+      const windFactor = 0.55 + 0.45 * windClamped;
       const bobAmp = bobIntensity * windFactor;
-      const bobFreq = 0.72 + 0.38 * windClamped;
+      const bobFreq = 0.85 + 0.42 * windClamped;
       const bobPhase = timeSec * bobFreq;
-      const bobY = (Math.sin(bobPhase * 0.62) * 0.75 + Math.sin(bobPhase * 1.13 + 0.8) * 0.25) * 0.55 * bobAmp;
-      const bobPitchRad = (Math.sin(bobPhase * 0.51 + 1.1) * 0.72 + Math.cos(bobPhase * 0.92) * 0.28) * 0.026 * bobAmp;
-      const bobRollRad = (Math.sin(bobPhase * 0.43 + 0.4) * 0.78 + Math.sin(bobPhase * 0.87 + 2.1) * 0.22) * 0.048 * bobAmp;
+      const bobY = (Math.sin(bobPhase * 0.62) * 0.75 + Math.sin(bobPhase * 1.13 + 0.8) * 0.25) * 1.15 * bobAmp;
+      const bobPitchRad = (Math.sin(bobPhase * 0.51 + 1.1) * 0.72 + Math.cos(bobPhase * 0.92) * 0.28) * 0.052 * bobAmp;
+      const bobRollRad = (Math.sin(bobPhase * 0.43 + 0.4) * 0.78 + Math.sin(bobPhase * 0.87 + 2.1) * 0.22) * 0.092 * bobAmp;
 
       const D = Math.PI / 180;
       const pit = clamp(clamp(gyroPitDeg + s.camPitch + exploreRef.current.pitch, -35, 35) * D + bobPitchRad, -36 * D, 36 * D);
       const rollWave = gyroRollDeg * D + bobRollRad;
 
       const hasOvObjects = (ship !== null && s.shipOn && ship.z > 14) || s.birdsOn;
-      if ((hasOvObjects || !ovClearedEmpty) && ovCtx && ovTex) {
+      const ovIntervalMs = s.qualityMode === 'eco' ? 32 : 16;
+      if (((hasOvObjects && now - lastOverlayUploadMs >= ovIntervalMs) || !ovClearedEmpty) && ovCtx && ovTex) {
+        lastOverlayUploadMs = now;
         ovClearedEmpty = !hasOvObjects;
         if (hasOvObjects && lightModel) {
           renderOverlay(
@@ -718,6 +741,10 @@ export function SeaCanvas({
       const workMs = performance.now() - workStart;
       ema = ema * 0.9 + Math.max(dtMs, workMs) * 0.1;
       fr++;
+      if (!reportedReady && fr >= 2) {
+        reportedReady = true;
+        callbacksRef.current.onReady?.();
+      }
 
       if (s.qualityMode === 'auto' && fr > 20 && ((bench < 4 && fr % 24 === 0) || fr % 240 === 0)) {
         const budget = 18.0;

@@ -53,7 +53,7 @@ data class SavedPreferences(
     val fastDay: Boolean = false,
     val manualTimeHours: Double = 12.0,
     val lhOn: Boolean = true,
-    val lhMode: LighthouseMode = LighthouseMode.FAST,
+    val lhMode: LighthouseMode = LighthouseMode.SLOW,
     val lhStyle: LighthouseStyle = LighthouseStyle.COTTAGE,
     val shipOn: Boolean = true,
     val selectedShipId: ShipId = ShipId.VINGILOT_LARGE,
@@ -153,7 +153,7 @@ class PreferencesRepository(private val context: Context) {
         } ?: QualityMode.AUTO
         val lhMode = prefs[Keys.LH_MODE]?.let { name ->
             LighthouseMode.entries.firstOrNull { it.name == name }
-        } ?: LighthouseMode.FAST
+        } ?: LighthouseMode.SLOW
         val lhStyle = prefs[Keys.LH_STYLE]?.let { name ->
             LighthouseStyle.entries.firstOrNull { it.name == name || it.id == name }
         } ?: LighthouseStyle.COTTAGE

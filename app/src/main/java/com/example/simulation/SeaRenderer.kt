@@ -27,6 +27,7 @@ class SeaRenderer(
     private val onError: (String?) -> Unit,
     private val appContext: Context? = null,
     var onSunsetSymphonyCycle: (() -> Unit)? = null,
+    var onSceneReady: ((Boolean) -> Unit)? = null,
 ) : GLSurfaceView.Renderer {
 
     data class RenderConfig(
@@ -86,6 +87,8 @@ class SeaRenderer(
     private var bench = 0
     private var ema = 33.0
     private var frameCount = 0
+    private var reportedSceneReady = false
+    private var firstFrameMs = 0L
     private var ovClearedEmpty = false
 
     private var lastFrameStartMs = 0L
@@ -94,6 +97,8 @@ class SeaRenderer(
     private var smoothedDs = 1.0 / 60.0
     private var lutUpdatedMs = -9000L
     private var statusUpdatedMs = -9000L
+    private var lastOverlayUploadMs = 0L
+    private var lastOverlayCamEff = -999.0
     private var lastCamEff = -999.0
     private var lastOvCam: Double? = null
     private var lastSelectedShipId: ShipId? = null
@@ -272,7 +277,11 @@ class SeaRenderer(
             shipGlRenderer.initGl(forceReset = true)
 
             ready = true
+            reportedSceneReady = false
+            firstFrameMs = 0L
             ovClearedEmpty = false
+            lastOverlayUploadMs = 0L
+            lastOverlayCamEff = -999.0
             lastOvCam = null
             lastQualityRevision = -1L
             lastTimeRevision = -1L
@@ -303,8 +312,21 @@ class SeaRenderer(
     }
 
     private fun resizeSceneBuffers() {
-        sw = max(2, (cvWidth * qs).roundToInt())
-        sh = max(2, (cvHeight * qs).roundToInt())
+        var targetW = max(2, (cvWidth * qs).roundToInt())
+        var targetH = max(2, (cvHeight * qs).roundToInt())
+        val maxPass1Edge = when (config.state.qualityMode) {
+            QualityMode.ECO -> 960
+            QualityMode.AUTO -> 1280
+            QualityMode.MAX -> 1600
+        }
+        val longest = max(targetW, targetH)
+        if (longest > maxPass1Edge) {
+            val scaleDown = maxPass1Edge.toDouble() / longest.toDouble()
+            targetW = max(2, (targetW * scaleDown).roundToInt())
+            targetH = max(2, (targetH * scaleDown).roundToInt())
+        }
+        sw = targetW
+        sh = targetH
         if (!ready || fbo == 0 || fbTex == 0) return
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fbTex)
@@ -495,8 +517,15 @@ class SeaRenderer(
         if (currentShip != null) {
             currentShip.fast = s.fastShip
             currentShip.step(ds, timeSecD, s.wind, s.windDir, camEff)
-            val maxOffscreenX = max(84.0, currentShip.z * 0.72 + 28.0)
-            if (currentShip.z < 16.0 || currentShip.z > 480.0 || abs(currentShip.x) > maxOffscreenX) {
+            val panoramaActive = s.scrollMode == WallpaperScrollMode.PANORAMA || s.gyroMode != GyroMode.OFF
+            val radialDist = hypot(currentShip.x, currentShip.z)
+            val shouldCullShip = if (panoramaActive) {
+                radialDist < 12.0 || radialDist > 420.0 || (currentShip.t > 105.0 && radialDist > 210.0)
+            } else {
+                val maxOffscreenX = max(84.0, currentShip.z * 0.72 + 28.0)
+                currentShip.z < 16.0 || currentShip.z > 480.0 || abs(currentShip.x) > maxOffscreenX
+            }
+            if (shouldCullShip) {
                 ship = null
                 nextAutoShipMs = now + 9_000L + Random.nextLong(9_000L)
             }
@@ -514,13 +543,13 @@ class SeaRenderer(
 
         val windClamped = s.wind.coerceIn(0.0, 1.0)
         val bobIntensity = s.waveBob.coerceIn(0.0, 1.0)
-        val windFactor = 0.35 + 0.65 * windClamped
+        val windFactor = 0.55 + 0.45 * windClamped
         val bobAmp = bobIntensity * windFactor
-        val bobFreq = 0.72 + 0.38 * windClamped
+        val bobFreq = 0.85 + 0.42 * windClamped
         val bobPhase = timeSecD * bobFreq
-        val bobY = (sin(bobPhase * 0.62) * 0.75 + sin(bobPhase * 1.13 + 0.8) * 0.25) * 0.55 * bobAmp
-        val bobPitchRad = (sin(bobPhase * 0.51 + 1.1) * 0.72 + cos(bobPhase * 0.92) * 0.28) * 0.026 * bobAmp
-        val bobRollRad = (sin(bobPhase * 0.43 + 0.4) * 0.78 + sin(bobPhase * 0.87 + 2.1) * 0.22) * 0.048 * bobAmp
+        val bobY = (sin(bobPhase * 0.62) * 0.75 + sin(bobPhase * 1.13 + 0.8) * 0.25) * 1.15 * bobAmp
+        val bobPitchRad = (sin(bobPhase * 0.51 + 1.1) * 0.72 + cos(bobPhase * 0.92) * 0.28) * 0.052 * bobAmp
+        val bobRollRad = (sin(bobPhase * 0.43 + 0.4) * 0.78 + sin(bobPhase * 0.87 + 2.1) * 0.22) * 0.092 * bobAmp
 
         val pit = AtmosphereMath.clamp(
             AtmosphereMath.clamp(safePitG + safePitD, -35.0, 35.0) * AtmosphereMath.D + bobPitchRad,
@@ -532,16 +561,25 @@ class SeaRenderer(
         val maxDim = max(cvWidth, cvHeight)
         val targetOvMax = when (s.qualityMode) {
             QualityMode.MAX -> 1440
-            QualityMode.AUTO -> 1200
-            QualityMode.ECO -> 900
+            QualityMode.AUTO -> 1100
+            QualityMode.ECO -> 840
         }
         val ovScale = if (maxDim > targetOvMax) targetOvMax.toFloat() / maxDim.toFloat() else 1f
         val ovW = max(2, (cvWidth * ovScale).roundToInt())
         val ovH = max(2, (cvHeight * ovScale).roundToInt())
 
         val hasOverlayObjects = (ship != null && s.shipOn && ship!!.z > 14.0) || s.birdsOn
-        if (hasOverlayObjects || !ovClearedEmpty) {
+        val camRotatedForOv = abs(AtmosphereMath.wrapDeg(camEff - lastOverlayCamEff)) > 0.25
+        val ovMinIntervalMs = when (s.qualityMode) {
+            QualityMode.MAX -> 16L
+            QualityMode.AUTO -> 28L
+            QualityMode.ECO -> 36L
+        }
+        val needOverlayUpload = (hasOverlayObjects && (camRotatedForOv || now - lastOverlayUploadMs >= ovMinIntervalMs)) || !ovClearedEmpty
+        if (needOverlayUpload) {
             ovClearedEmpty = !hasOverlayObjects
+            lastOverlayUploadMs = now
+            lastOverlayCamEff = camEff
             val light = lightModel
             if (light != null) {
                 val bmp: Bitmap = overlayRenderer.render(
@@ -745,6 +783,11 @@ class SeaRenderer(
         val effectiveDt = max(dtMs.toDouble(), workMs)
         ema = ema * 0.90 + effectiveDt * 0.10
         frameCount++
+        if (firstFrameMs == 0L) firstFrameMs = now
+        if (!reportedSceneReady && frameCount >= 4 && now - firstFrameMs >= 220L) {
+            reportedSceneReady = true
+            onSceneReady?.invoke(true)
+        }
 
         if (s.qualityMode == QualityMode.AUTO &&
             frameCount > 15 &&

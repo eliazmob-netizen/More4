@@ -171,17 +171,58 @@ export function stepGull(b: GullState, dt: number): void {
   b.A += ((b.mode === 'flap' ? 1 : 0) - b.A) * Math.min(1, dt * 2.5);
 }
 
+let nearShipCycleIdx = 0;
+
 export function spawnShip(
   near: boolean,
   fast: boolean,
   shipId: ShipId = 'vingilot_large',
   wind = 0.22,
 ): ShipState {
-  const dir = near ? 1 : Math.random() < 0.5 ? -1 : 1;
-  const x0 = near ? -14 : -dir * (48 + Math.random() * 26);
-  const z0 = near ? 86 : 92 + Math.random() * 54;
-  const xt = near ? 44 : dir * (48 + Math.random() * 30);
-  const zt = near ? 58 : 64 + Math.random() * 42;
+  const mode = near ? nearShipCycleIdx++ % 5 : Math.floor(Math.random() * 5);
+  let x0: number;
+  let z0: number;
+  let xt: number;
+  let zt: number;
+  let curve: number;
+
+  if (mode === 1) {
+    const baseZ = near ? 104 : 108 + Math.random() * 44;
+    x0 = near ? -44 : -(72 + Math.random() * 24);
+    xt = near ? 68 : 76 + Math.random() * 24;
+    z0 = baseZ;
+    zt = baseZ + (Math.random() * 14 - 7);
+    curve = 0.004;
+  } else if (mode === 2) {
+    const baseZ = near ? 104 : 108 + Math.random() * 44;
+    x0 = near ? 44 : 72 + Math.random() * 24;
+    xt = near ? -68 : -(76 + Math.random() * 24);
+    z0 = baseZ;
+    zt = baseZ + (Math.random() * 14 - 7);
+    curve = -0.004;
+  } else if (mode === 3) {
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    x0 = near ? -22 : -dir * (24 + Math.random() * 20);
+    z0 = near ? 64 : 66 + Math.random() * 20;
+    xt = near ? 62 : dir * (68 + Math.random() * 26);
+    zt = near ? 166 : 165 + Math.random() * 40;
+    curve = dir * 0.008;
+  } else if (mode === 4) {
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    x0 = near ? 48 : -dir * (66 + Math.random() * 24);
+    z0 = near ? 148 : 150 + Math.random() * 38;
+    xt = near ? -24 : dir * (34 + Math.random() * 20);
+    zt = near ? 56 : 56 + Math.random() * 16;
+    curve = -dir * 0.008;
+  } else {
+    const dir = near ? 1 : Math.random() < 0.5 ? -1 : 1;
+    x0 = near ? -18 : -dir * (48 + Math.random() * 26);
+    z0 = near ? 86 : 92 + Math.random() * 54;
+    xt = near ? 46 : dir * (48 + Math.random() * 30);
+    zt = near ? 58 : 64 + Math.random() * 42;
+    curve = near ? -0.014 : dir * 0.014;
+  }
+
   return {
     x: x0,
     z: z0,
@@ -193,7 +234,7 @@ export function spawnShip(
     heel: 0,
     oarDeploy: wind < 0.18 ? 1 : 0,
     oarPhase: 0,
-    curve: near ? -0.014 : dir * 0.014,
+    curve,
     wake: [],
     splashes: [],
     wakeT: 0,

@@ -3,6 +3,7 @@ import { ControlsDrawer } from './components/ControlsDrawer';
 import { GuideModal } from './components/GuideModal';
 import { PresetsModal } from './components/PresetsModal';
 import { SeaCanvas } from './components/SeaCanvas';
+import { ShipInspector3D } from './components/ShipInspector3D';
 import { WeatherHud } from './components/WeatherHud';
 import {
   clamp,
@@ -190,7 +191,7 @@ function createInitialBundle(): {
     sunsetSymphony: false,
     doy,
     lhOn: true,
-    lhMode: 'fast',
+    lhMode: 'slow',
     lhStyle: 'cottage',
     shipOn: true,
     birdsOn: true,
@@ -281,6 +282,14 @@ export default function App() {
   const [cityQuery, setCityQuery] = useState('');
   const [isSearchingCity, setIsSearchingCity] = useState(false);
   const [sourceStatus, setSourceStatus] = useState('');
+  const [isSceneReady, setIsSceneReady] = useState(false);
+  const [viewMode, setViewMode] = useState<'scene' | 'ships3d'>(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('view') === 'ships3d' || window.location.hash === '#ships3d') {
+      return 'ships3d';
+    }
+    return 'scene';
+  });
 
   const initialPalette = useMemo(
     () => resolveSunsetPalette(seaState.sunsetMode, seaState.activeSunsetId, seaState),
@@ -308,6 +317,42 @@ export default function App() {
   }, []);
 
   useEffect(() => () => stopAutoWeather(), [stopAutoWeather]);
+
+  useEffect(() => {
+    if (isSceneReady) return;
+    const timer = window.setTimeout(() => setIsSceneReady(true), 4500);
+    return () => window.clearTimeout(timer);
+  }, [isSceneReady]);
+
+  useEffect(() => {
+    const syncFromLocation = () => {
+      const params = new URLSearchParams(window.location.search);
+      setViewMode(params.get('view') === 'ships3d' || window.location.hash === '#ships3d' ? 'ships3d' : 'scene');
+    };
+    window.addEventListener('popstate', syncFromLocation);
+    window.addEventListener('hashchange', syncFromLocation);
+    return () => {
+      window.removeEventListener('popstate', syncFromLocation);
+      window.removeEventListener('hashchange', syncFromLocation);
+    };
+  }, []);
+
+  const openShipsInspector3D = useCallback(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('view', 'ships3d');
+    window.history.pushState({}, '', url.toString());
+    setViewMode('ships3d');
+    setIsControlsOpen(false);
+    setShowPresetsMenu(false);
+  }, []);
+
+  const closeShipsInspector3D = useCallback(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('view');
+    if (url.hash === '#ships3d') url.hash = '';
+    window.history.pushState({}, '', url.toString());
+    setViewMode('scene');
+  }, []);
 
   useEffect(() => {
     try {
@@ -550,7 +595,7 @@ export default function App() {
         fog: 0,
         storm: 0,
         lhOn: true,
-        lhMode: 'fast',
+        lhMode: 'slow',
         shipOn: true,
         activeSunsetId: nextId,
       };
@@ -580,7 +625,7 @@ export default function App() {
       fog: 0,
       storm: 0,
       lhOn: true,
-      lhMode: 'fast',
+      lhMode: 'slow',
       shipOn: true,
     }));
     setTimeRevision((r) => r + 1);
@@ -608,7 +653,7 @@ export default function App() {
       fog: 0,
       storm: 0,
       lhOn: true,
-      lhMode: 'fast',
+      lhMode: 'slow',
       shipOn: true,
     }));
     setTimeRevision((r) => r + 1);
@@ -776,7 +821,7 @@ export default function App() {
           camPitch: 5,
           scrollMode: 'fixed',
           lhOn: true,
-          lhMode: 'fast',
+          lhMode: 'slow',
           shipOn: true,
           shipRotationMode: 'random_all',
           autoMode: true,
@@ -1020,18 +1065,81 @@ export default function App() {
   const isSunsetActive = telemetry.elDeg > -6 && telemetry.elDeg < 15;
   const isExploring = Math.abs(exploreLook.yaw) > 0.2 || Math.abs(exploreLook.pitch) > 0.2;
 
+  if (viewMode === 'ships3d') {
+    return (
+      <main className="relative h-full w-full overflow-hidden bg-[#06101c]">
+        <ShipInspector3D initialShipId={seaState.selectedShipId} onBack={closeShipsInspector3D} />
+      </main>
+    );
+  }
+
   return (
-    <main className="relative h-full w-full overflow-hidden bg-[#06101c]">
+    <main className="relative h-full w-full overflow-hidden bg-[#142038]">
       <SeaCanvas
         seaState={seaState}
         exploreLook={exploreLook}
         timeRevision={timeRevision}
         spawnShipRequest={spawnShipRequest}
+        onReady={() => setIsSceneReady(true)}
         onDragLook={handleDragLook}
         onDoubleTapReset={handleDoubleTapReset}
         onAdvanceSunsetSymphony={handleAdvanceSunsetSymphony}
         onTelemetry={handleTelemetry}
       />
+
+      {!isSceneReady && (
+        <div
+          className="pointer-events-auto absolute inset-0 z-40 flex flex-col items-center justify-end overflow-hidden bg-gradient-to-b from-[#1a2946] via-[#5c485f] via-45% to-[#10243d] px-6 pb-16 transition-opacity duration-500"
+          role="status"
+          aria-live="polite"
+        >
+          <svg
+            viewBox="0 0 800 500"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-80"
+            preserveAspectRatio="xMidYMid slice"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="bootSky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#1b2b4a" />
+                <stop offset="48%" stopColor="#8d4f5c" />
+                <stop offset="72%" stopColor="#f29b58" />
+                <stop offset="100%" stopColor="#102740" />
+              </linearGradient>
+              <radialGradient id="bootSun" cx="50%" cy="68%" r="36%">
+                <stop offset="0%" stopColor="#fff0b5" stopOpacity="0.95" />
+                <stop offset="45%" stopColor="#ff9a4c" stopOpacity="0.45" />
+                <stop offset="100%" stopColor="#ff9a4c" stopOpacity="0" />
+              </radialGradient>
+              <linearGradient id="bootBeam" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stopColor="#ffe79e" stopOpacity="0.58" />
+                <stop offset="100%" stopColor="#ffe79e" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <rect width="800" height="500" fill="url(#bootSky)" />
+            <circle cx="430" cy="300" r="220" fill="url(#bootSun)" />
+            <circle cx="430" cy="305" r="34" fill="#ffe7a8" opacity="0.9" />
+            <rect x="0" y="330" width="800" height="170" fill="#132b45" />
+            <rect x="385" y="336" width="90" height="8" rx="4" fill="#ffb86c" opacity="0.4" />
+            <rect x="398" y="352" width="64" height="5" rx="2.5" fill="#ffa154" opacity="0.28" />
+            <path d="M 110 330 Q 170 302 245 330 Z" fill="#1a1f2b" />
+            <polygon points="182,226 168,314 196,314" fill="#272936" />
+            <rect x="174" y="214" width="16" height="12" fill="#323544" />
+            <circle cx="182" cy="220" r="6" fill="#fff0ad" />
+            <polygon points="182,220 520,175 520,255" fill="url(#bootBeam)" />
+          </svg>
+
+          <div className="relative z-10 max-w-md rounded-2xl border border-white/15 bg-[#091526]/75 px-5 py-4 text-center shadow-2xl backdrop-blur-md">
+            <div className="mx-auto mb-2.5 h-6 w-6 animate-spin rounded-full border-2 border-amber-300/30 border-t-amber-300" />
+            <h2 className="text-sm font-semibold text-white">
+              Настраиваем графику под мощность вашего устройства
+            </h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-200">
+              Вычисляем оптимальное качество волн, неба и 3D-кораблей — пожалуйста, подождите загрузки анимации.
+            </p>
+          </div>
+        </div>
+      )}
 
       <WeatherHud
         seaState={seaState}
@@ -1060,6 +1168,7 @@ export default function App() {
         }}
         onOpenPresets={() => setShowPresetsMenu(true)}
         onOpenGuide={() => setShowGuideModal(true)}
+        onOpenShipsInspector3D={openShipsInspector3D}
         onToggleFramingHomeCenter={() => {
           setExploreLook({ yaw: 0, pitch: 0 });
           setIsFramingHomeCenter((v) => {

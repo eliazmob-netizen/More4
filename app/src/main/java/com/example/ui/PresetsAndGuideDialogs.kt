@@ -71,11 +71,13 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.R
 import com.example.simulation.CustomPresetSlot
 import com.example.simulation.PresetId
 import com.example.ui.theme.ChipBackground
@@ -758,6 +760,11 @@ private fun CustomPresetCard(
 fun GuideDialog(
     onDismiss: () -> Unit,
     onOpenPresets: () -> Unit,
+    isCheckingUpdates: Boolean = false,
+    updateStatusText: String? = null,
+    updateApkUrl: String? = null,
+    onCheckUpdates: () -> Unit = {},
+    onDownloadUpdate: (String) -> Unit = {},
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -975,6 +982,60 @@ fun GuideDialog(
                             "• Вкладка «Корабли»: выбор судна (Большой трёхмачтовый Вингилот с 7 парами вёсел или Малый однопарусный), переключатель «Показывать корабли», мгновенный запуск «Вызвать сейчас», быстрый режим, ротация всего флота и качество 3D-детализации.\n" +
                             "• Вкладка «Маяки»: вкл/выкл маяка, выбор архитектуры («Маяк с домиком», «Полосатый», «Каменный») и скорость вращения луча («Неподвижно», «Медленно», «Быстро»).\n" +
                             "• Вкладка «Обои»: установка живых обоев, камера («Выставить кадр пальцем», «Взгляд», режим гироскопа «Выкл / По горизонту / Полный 3D», «Качка на волнах» с регулятором интенсивности 0–100%), панорама рабочих столов, «Погода на обоях» и «Высота инфо», профиль «Красота / Реальные цвета», «Оттенок ночи», качество графики (Авто / Эконом 30 к/с / Максимум) и счётчик к/с.",
+                    )
+
+                    GuideSectionCard(
+                        icon = Icons.Rounded.PhoneAndroid,
+                        iconTint = Color(0xFF34D399),
+                        title = "9. Обновления приложения (до публикации в Google Play)",
+                        body = "В приложение встроен лёгкий проверщик новых версий через JSON-манифест. Нажав кнопку ниже, приложение проверит доступность нового APK и предложит скачать его прямо в браузере (с установкой поверх текущей версии и сохранением всех настроек).",
+                        visual = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (!updateStatusText.isNullOrBlank()) {
+                                    Text(
+                                        text = updateStatusText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SkyCyan,
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    OutlinedButton(
+                                        onClick = onCheckUpdates,
+                                        enabled = !isCheckingUpdates,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, SkyCyan.copy(alpha = 0.5f)),
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.action_check_updates),
+                                            color = SkyCyan,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                    if (!updateApkUrl.isNullOrBlank()) {
+                                        Button(
+                                            onClick = { onDownloadUpdate(updateApkUrl) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Color(0xFF10B981),
+                                                contentColor = Color.White,
+                                            ),
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Text(
+                                                text = "Скачать APK",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        },
                     )
 
                     Row(

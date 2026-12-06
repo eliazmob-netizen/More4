@@ -71,6 +71,8 @@ class SeaWallpaperService : WallpaperService() {
         private var downY = 0f
         private var bestDx = 0f
         private var bestDy = 0f
+        private var dragStartOffset = 0.0
+        private var isLiveDragging = false
         private var swipeConsumed = false
         private val touchSlop by lazy {
             ViewConfiguration.get(applicationContext).scaledTouchSlop.toFloat().coerceAtLeast(16f)
@@ -579,6 +581,9 @@ class SeaWallpaperService : WallpaperService() {
                         bestDx = 0f
                         bestDy = 0f
                         swipeConsumed = false
+                        isLiveDragging = false
+                        val pages = effectivePageCount()
+                        dragStartOffset = virtualPage.toDouble() / (pages - 1).toDouble()
                     }
                     MotionEvent.ACTION_MOVE -> {
                         if (swipeConsumed) return
@@ -586,15 +591,30 @@ class SeaWallpaperService : WallpaperService() {
                         val dy = event.y - downY
                         if (abs(dx) > abs(bestDx)) bestDx = dx
                         if (abs(dy) > abs(bestDy)) bestDy = dy
-                        val moveThreshold = maxOf(touchSlop * 0.85f, 18f)
+                        val widthPx = surfaceWidth.coerceAtLeast(320).toDouble()
+                        val pages = effectivePageCount()
+                        val pageFracDelta = -(dx.toDouble() / widthPx) / (pages - 1).toDouble()
+                        if (abs(dx) > abs(dy) * 1.15f && abs(dx) > 6f) {
+                            isLiveDragging = true
+                            hasNativeLauncherScroll = false
+                            val liveOffset = (dragStartOffset + pageFracDelta).coerceIn(0.0, 1.0)
+                            animatedOffset = liveOffset
+                            targetVirtualOffset = liveOffset
+                            updatePagePanningLocked()
+                        }
+                        val moveThreshold = maxOf(touchSlop * 0.9f, 20f)
                         if (abs(dx) >= moveThreshold && abs(dx) > abs(dy) * 1.15f) {
                             swipeConsumed = true
+                            isLiveDragging = false
                             hasNativeLauncherScroll = false
                             stepVirtualPage(dx)
                         }
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        if (swipeConsumed) return
+                        if (swipeConsumed) {
+                            isLiveDragging = false
+                            return
+                        }
                         val dx = event.x - downX
                         val dy = event.y - downY
                         val effDx = if (abs(dx) >= abs(bestDx)) dx else bestDx
@@ -610,7 +630,11 @@ class SeaWallpaperService : WallpaperService() {
                             swipeConsumed = true
                             hasNativeLauncherScroll = false
                             stepVirtualPage(effDx)
+                        } else if (isLiveDragging) {
+                            val pages = effectivePageCount()
+                            targetVirtualOffset = virtualPage.toDouble() / (pages - 1).toDouble()
                         }
+                        isLiveDragging = false
                     }
                 }
             }

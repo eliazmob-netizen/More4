@@ -32,6 +32,9 @@ import com.example.simulation.TimePreset
 import com.example.simulation.WallpaperScrollMode
 import com.example.simulation.WeatherPreset
 import com.example.simulation.defaultCustomSlots
+import com.example.update.UpdateCheckResult
+import com.example.update.UpdateChecker
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +46,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class SeaUiState(
     val seaState: SeaState = SeaState(),
@@ -67,6 +71,10 @@ data class SeaUiState(
     val detectedScreenCount: Int = 0,
     val previewScreenIndex: Int? = null,
     val isFramingHomeCenter: Boolean = false,
+    val isSceneReady: Boolean = false,
+    val isCheckingUpdates: Boolean = false,
+    val updateStatusText: String? = null,
+    val updateApkUrl: String? = null,
 )
 
 class SeaViewModel(application: Application) : AndroidViewModel(application) {
@@ -131,6 +139,9 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch {
                 onAdvanceSunsetSymphony()
             }
+        },
+        onSceneReady = { isReady ->
+            _uiState.update { it.copy(isSceneReady = isReady) }
         },
     )
 
@@ -597,7 +608,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                     fog = 0.0,
                     storm = 0.0,
                     lhOn = true,
-                    lhMode = LighthouseMode.FAST,
+                    lhMode = LighthouseMode.SLOW,
                     shipOn = true,
                     activeSunsetId = nextSunsetId,
                 ),
@@ -639,7 +650,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                     fog = 0.0,
                     storm = 0.0,
                     lhOn = true,
-                    lhMode = LighthouseMode.FAST,
+                    lhMode = LighthouseMode.SLOW,
                     shipOn = true,
                 ),
                 previewScreenIndex = null,
@@ -680,7 +691,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                     fog = 0.0,
                     storm = 0.0,
                     lhOn = true,
-                    lhMode = LighthouseMode.FAST,
+                    lhMode = LighthouseMode.SLOW,
                     shipOn = true,
                 ),
                 previewScreenIndex = null,
@@ -1655,7 +1666,7 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                             camPitch = 5.0,
                             scrollMode = WallpaperScrollMode.FIXED,
                             lhOn = true,
-                            lhMode = LighthouseMode.FAST,
+                            lhMode = LighthouseMode.SLOW,
                             shipOn = true,
                             shipRotationMode = ShipRotationMode.RANDOM_ALL,
                             autoMode = true,
@@ -1840,6 +1851,61 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
         }
         _uiState.update { it.copy(customSlots = updatedSlots) }
         viewModelScope.launch { prefsRepo.savePresetMeta(_uiState.value.activePresetId, updatedSlots) }
+    }
+
+    fun onCheckUpdates() {
+        if (_uiState.value.isCheckingUpdates) return
+        _uiState.update {
+            it.copy(
+                isCheckingUpdates = true,
+                updateStatusText = appContext.getString(R.string.update_checking),
+                updateApkUrl = null,
+            )
+        }
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                UpdateChecker.checkLatest(appContext)
+            }
+            when (res) {
+                is UpdateCheckResult.NotConfigured -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdates = false,
+                            updateStatusText = appContext.getString(R.string.update_not_configured),
+                            updateApkUrl = null,
+                        )
+                    }
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdates = false,
+                            updateStatusText = appContext.getString(R.string.update_up_to_date, res.currentVersionName),
+                            updateApkUrl = null,
+                        )
+                    }
+                }
+                is UpdateCheckResult.UpdateAvailable -> {
+                    val noteSuffix = if (res.releaseNotes.isNotEmpty()) "\n${res.releaseNotes}" else ""
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdates = false,
+                            updateStatusText = appContext.getString(R.string.update_available, res.versionName) + noteSuffix,
+                            updateApkUrl = res.apkUrl,
+                        )
+                    }
+                }
+                is UpdateCheckResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdates = false,
+                            updateStatusText = "${appContext.getString(R.string.status_network_error)}: ${res.message}",
+                            updateApkUrl = null,
+                        )
+                    }
+                }
+            }
+        }
     }
 
     override fun onCleared() {

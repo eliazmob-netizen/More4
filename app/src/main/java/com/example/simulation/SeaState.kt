@@ -182,7 +182,7 @@ data class SeaState(
     val doy: Int = 1,
     val bolt: Double = 0.5,
     val lhOn: Boolean = true,
-    val lhMode: LighthouseMode = LighthouseMode.FAST,
+    val lhMode: LighthouseMode = LighthouseMode.SLOW,
     val lhStyle: LighthouseStyle = LighthouseStyle.COTTAGE,
     val shipOn: Boolean = true,
     val selectedShipId: ShipId = ShipId.VINGILOT_LARGE,
@@ -228,7 +228,7 @@ data class SeaState(
 data class FrameParams(
     val bow: Double,
     val lh: Double,
-    val lhMode: LighthouseMode = LighthouseMode.FAST,
+    val lhMode: LighthouseMode = LighthouseMode.SLOW,
     val lhStyle: LighthouseStyle = LighthouseStyle.COTTAGE,
     val lhFixedB: Double = 0.0,
     val ship: Double,

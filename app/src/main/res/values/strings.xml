@@ -142,4 +142,15 @@
     <string name="moon_status_daylight">Сейчас светло (день или высокий закат) — луна появится в сумерках/ночью или по кнопке «Показать луну на небе».</string>
     <string name="moon_status_phase">Включён расчёт по реальной фазе: сегодня луна может быть ниже горизонта.</string>
     <string name="moon_status_visible">Луна на небе в положении %1$d%%.</string>
+    <string name="startup_calibrating_title">Калибруем море и свет…</string>
+    <string name="startup_calibrating_subtitle">Программа оценивает мощность и экран вашего устройства, чтобы подобрать лучшие настройки для плавной анимации. Пожалуйста, подождите загрузки сцены.</string>
+    <string name="action_ships_inspector_3d">Осмотреть корабли в 3D (браузер)</string>
+    <string name="action_lighthouses_gallery">Галерея рендеров маяков (браузер)</string>
+    <string name="action_check_updates">Проверить обновления (APK)</string>
+    <string name="update_checking">Проверяем наличие новой версии…</string>
+    <string name="update_not_configured">Механизм автообновлений встроен. Чтобы он проверял новые APK, впишите ссылку на ваш version.json в UpdateChecker.kt.</string>
+    <string name="update_up_to_date">Установлена актуальная версия %1$s</string>
+    <string name="update_available">Доступна версия %1$s — нажмите, чтобы скачать APK</string>
+    <string name="update_download_button">Скачать APK %1$s</string>
+    <string name="minimap_legend">Пунктир: четверти кадра (25% / 50% / 75%) · Башня маяка показывает его реальное место на горизонте</string>
 </resources>

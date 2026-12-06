@@ -16,6 +16,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
+import kotlin.math.tanh
 
 object AtmosphereMath {
     const val D = PI / 180.0
@@ -113,7 +114,9 @@ object AtmosphereMath {
         val targetSunsetCompass = camDeg + (clamp(sunsetWaterPos, 0.0, 1.0) - 0.5) * 22.0
         val targetSunsetAz = (targetSunsetCompass - 180.0) * D
         val deltaAz = wrapDeg((targetSunsetAz - natSunsetAz) / D) * D
-        return SolarPos(el = raw.el, az = raw.az + deltaAz)
+        val rawElDeg = raw.el / D
+        val clampedEl = if (rawElDeg > 10.0) (10.0 + 11.5 * tanh((rawElDeg - 10.0) / 20.0)) * D else raw.el
+        return SolarPos(el = clampedEl, az = raw.az + deltaAz)
     }
 
     data class MoonPos(

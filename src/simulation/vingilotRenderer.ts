@@ -826,6 +826,213 @@ export class VingilotRenderer {
     };
   }
 
+  renderInspector(opts: {
+    viewportW: number;
+    viewportH: number;
+    shipId: ShipId;
+    orbitYawDeg: number;
+    orbitPitchDeg: number;
+    zoomDist: number;
+    lightingMode: 'day' | 'sunset' | 'night';
+    timeSec: number;
+    wind: number;
+    oarDeploy: number;
+    oarPhase: number;
+  }): void {
+    const gl = this.gl;
+    if (!this.program) return;
+
+    const w = Math.max(2, Math.floor(opts.viewportW));
+    const h = Math.max(2, Math.floor(opts.viewportH));
+    this.ensureTextures('best');
+
+    const gpuModel = this.models.get(opts.shipId);
+    if (!gpuModel) return;
+
+    const targetY = opts.shipId === 'vingilot_large' ? 1.55 : 1.05;
+    const yaw = (opts.orbitYawDeg * Math.PI) / 180;
+    const pitch = (clamp(opts.orbitPitchDeg, -22, 68) * Math.PI) / 180;
+    const dist = clamp(opts.zoomDist, 6, 48);
+
+    const cosP = Math.cos(pitch);
+    const camX = Math.sin(yaw) * cosP * dist;
+    const camY = targetY + Math.sin(pitch) * dist;
+    const camZ = -Math.cos(yaw) * cosP * dist;
+
+    // Left-handed camera basis matching gl.frontFace(gl.CW) (+X right, +Y up, +Z forward)
+    let fX = -camX;
+    let fY = targetY - camY;
+    let fZ = -camZ;
+    const fLen = Math.hypot(fX, fY, fZ) || 1;
+    fX /= fLen;
+    fY /= fLen;
+    fZ /= fLen;
+
+    // right = cross(worldUp(0,1,0), forward) = (fZ, 0, -fX)
+    let rX = fZ;
+    const rY = 0;
+    let rZ = -fX;
+    const rLen = Math.hypot(rX, rZ) || 1;
+    rX /= rLen;
+    rZ /= rLen;
+
+    // up = cross(forward, right)
+    const uX = fY * rZ - fZ * rY;
+    const uY = fZ * rX - fX * rZ;
+    const uZ = fX * rY - fY * rX;
+
+    const viewMat = this.tmpMat;
+    viewMat[0] = rX; viewMat[1] = uX; viewMat[2] = fX; viewMat[3] = 0;
+    viewMat[4] = rY; viewMat[5] = uY; viewMat[6] = fY; viewMat[7] = 0;
+    viewMat[8] = rZ; viewMat[9] = uZ; viewMat[10] = fZ; viewMat[11] = 0;
+    viewMat[12] = -(rX * camX + rY * camY + rZ * camZ);
+    viewMat[13] = -(uX * camX + uY * camY + uZ * camZ);
+    viewMat[14] = -(fX * camX + fY * camY + fZ * camZ);
+    viewMat[15] = 1;
+
+    const fovY = (42 * Math.PI) / 180;
+    const fy = 1 / Math.tan(fovY * 0.5);
+    const fx = fy / (w / h);
+    const near = 0.4;
+    const far = 220.0;
+    const depthA = (far + near) / (far - near);
+    const depthB = (-2.0 * far * near) / (far - near);
+
+    const projMat = this.oarModelMat;
+    projMat.fill(0);
+    projMat[0] = fx;
+    projMat[5] = fy;
+    projMat[10] = depthA;
+    projMat[11] = 1.0;
+    projMat[14] = depthB;
+
+    multiplyMat4(this.vpMat, projMat, viewMat);
+
+    setIdentity(this.shipModelMat);
+    const [sx, sy, sz] = gpuModel.silmarilLocal;
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, w, h);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.STENCIL_TEST);
+    gl.disable(gl.BLEND);
+    gl.colorMask(true, true, true, true);
+    gl.depthMask(true);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.frontFace(gl.CW);
+
+    gl.useProgram(this.program);
+    gl.uniformMatrix4fv(this.uLoc.uVP, false, this.vpMat);
+    gl.uniform1f(this.uLoc.uTime, opts.timeSec);
+    gl.uniform1f(this.uLoc.uWindStrength, clamp(opts.wind, 0, 1));
+    gl.uniform3f(this.uLoc.uCameraPos, camX, camY, camZ);
+
+    if (opts.lightingMode === 'sunset') {
+      gl.uniform3f(this.uLoc.uSunDir, -0.58, 0.22, -0.78);
+      gl.uniform3f(this.uLoc.uSunColor, 1.55, 0.88, 0.52);
+      gl.uniform3f(this.uLoc.uMoonDir, 0.45, 0.55, 0.70);
+      gl.uniform3f(this.uLoc.uMoonColor, 0.16, 0.24, 0.42);
+      gl.uniform3f(this.uLoc.uAmbientColor, 0.44, 0.36, 0.42);
+      gl.uniform3f(this.uLoc.uFogColor, 0.36, 0.26, 0.30);
+      gl.uniform3f(this.uLoc.uSkyZenith, 0.18, 0.22, 0.38);
+      gl.uniform3f(this.uLoc.uSkyHorizon, 0.88, 0.48, 0.30);
+      gl.uniform3f(this.uLoc.uOceanDeep, 0.02, 0.04, 0.08);
+      gl.uniform3f(this.uLoc.uSunsetGlow, 1.10, 0.52, 0.24);
+      gl.uniform3f(this.uLoc.uWaterGlint, 1.00, 0.62, 0.32);
+      gl.uniform3f(this.uLoc.uCloudWarm, 0.96, 0.56, 0.36);
+      gl.uniform1f(this.uLoc.uSunsetStr, 0.92);
+      gl.uniform1f(this.uLoc.uNight, 0.12);
+      gl.uniform1f(this.uLoc.uSilmarilGlow, 1.10);
+    } else if (opts.lightingMode === 'night') {
+      gl.uniform3f(this.uLoc.uSunDir, -0.45, -0.15, -0.88);
+      gl.uniform3f(this.uLoc.uSunColor, 0.08, 0.10, 0.18);
+      gl.uniform3f(this.uLoc.uMoonDir, -0.52, 0.58, -0.62);
+      gl.uniform3f(this.uLoc.uMoonColor, 0.58, 0.74, 1.05);
+      gl.uniform3f(this.uLoc.uAmbientColor, 0.16, 0.22, 0.34);
+      gl.uniform3f(this.uLoc.uFogColor, 0.04, 0.07, 0.14);
+      gl.uniform3f(this.uLoc.uSkyZenith, 0.02, 0.04, 0.09);
+      gl.uniform3f(this.uLoc.uSkyHorizon, 0.12, 0.18, 0.30);
+      gl.uniform3f(this.uLoc.uOceanDeep, 0.008, 0.016, 0.036);
+      gl.uniform3f(this.uLoc.uSunsetGlow, 0.12, 0.18, 0.32);
+      gl.uniform3f(this.uLoc.uWaterGlint, 0.32, 0.48, 0.72);
+      gl.uniform3f(this.uLoc.uCloudWarm, 0.18, 0.26, 0.40);
+      gl.uniform1f(this.uLoc.uSunsetStr, 0.05);
+      gl.uniform1f(this.uLoc.uNight, 0.92);
+      gl.uniform1f(this.uLoc.uSilmarilGlow, 1.65);
+    } else {
+      // Clear daylight inspection
+      gl.uniform3f(this.uLoc.uSunDir, -0.52, 0.68, -0.52);
+      gl.uniform3f(this.uLoc.uSunColor, 1.45, 1.38, 1.24);
+      gl.uniform3f(this.uLoc.uMoonDir, 0.40, 0.45, 0.79);
+      gl.uniform3f(this.uLoc.uMoonColor, 0.10, 0.14, 0.22);
+      gl.uniform3f(this.uLoc.uAmbientColor, 0.48, 0.56, 0.68);
+      gl.uniform3f(this.uLoc.uFogColor, 0.44, 0.56, 0.72);
+      gl.uniform3f(this.uLoc.uSkyZenith, 0.24, 0.42, 0.72);
+      gl.uniform3f(this.uLoc.uSkyHorizon, 0.62, 0.74, 0.88);
+      gl.uniform3f(this.uLoc.uOceanDeep, 0.024, 0.068, 0.13);
+      gl.uniform3f(this.uLoc.uSunsetGlow, 0.75, 0.68, 0.58);
+      gl.uniform3f(this.uLoc.uWaterGlint, 0.82, 0.84, 0.88);
+      gl.uniform3f(this.uLoc.uCloudWarm, 0.78, 0.76, 0.72);
+      gl.uniform1f(this.uLoc.uSunsetStr, 0.08);
+      gl.uniform1f(this.uLoc.uNight, 0.0);
+      gl.uniform1f(this.uLoc.uSilmarilGlow, 0.55);
+    }
+
+    gl.uniform1f(this.uLoc.uOvercast, 0.0);
+    gl.uniform1f(this.uLoc.uVivid, 1.0);
+    gl.uniform3f(this.uLoc.uSilmarilWorldPos, sx, sy, sz);
+    gl.uniform1f(this.uLoc.uWaterlineY, -10.0);
+    gl.uniform1f(this.uLoc.uFogAmt, 0.0);
+
+    gl.uniform1i(this.uLoc.uAlbedoMap, 5);
+    gl.uniform1i(this.uLoc.uNormalMap, 6);
+    gl.uniform1i(this.uLoc.uRoughAoMap, 7);
+
+    gl.uniformMatrix4fv(this.uLoc.uModel, false, this.shipModelMat);
+    for (const gm of gpuModel.meshes) {
+      this.drawSubMesh(gm);
+    }
+
+    const deploy = clamp(opts.oarDeploy, 0, 1);
+    const phase = opts.oarPhase;
+    for (const go of gpuModel.oars) {
+      const oar = go.oar;
+      const strokeAngle = phase + oar.index * 0.18;
+      const rowSweepYaw = -oar.side * (Math.cos(strokeAngle) * 0.34) * deploy;
+      const rowDipRoll = -oar.side * (Math.sin(strokeAngle) * 0.24) * deploy;
+      const unshipLift = Math.max(0, Math.sin(deploy * Math.PI)) * 0.24;
+      const stowT = 1 - deploy;
+      const totalYaw = rowSweepYaw + oar.stowYawRad * stowT;
+      const totalRoll = rowDipRoll + oar.side * (oar.stowRollRad * stowT + unshipLift);
+
+      const ox = oar.pivot.x + oar.stowOffset.x * stowT;
+      const oy = oar.pivot.y + oar.stowOffset.y * stowT;
+      const oz = oar.pivot.z + oar.stowOffset.z * stowT;
+
+      setIdentity(this.tmpMat);
+      translateMat(this.tmpMat, ox, oy, oz);
+      rotateYMat(this.tmpMat, totalYaw);
+      rotateZMat(this.tmpMat, totalRoll);
+
+      gl.uniformMatrix4fv(this.uLoc.uModel, false, this.tmpMat);
+      this.drawSubMesh(go.gpuMesh);
+    }
+
+    gl.disableVertexAttribArray(1);
+    gl.disableVertexAttribArray(2);
+    gl.disableVertexAttribArray(3);
+    gl.disableVertexAttribArray(4);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+    gl.frontFace(gl.CCW);
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.DEPTH_TEST);
+  }
+
   private drawSubMesh(gm: GpuSubMesh): void {
     const gl = this.gl;
     const spec = MATERIAL_SPECS[gm.subMesh.material];

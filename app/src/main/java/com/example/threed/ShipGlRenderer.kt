@@ -198,8 +198,20 @@ class ShipGlRenderer(private val context: Context?) {
     }
 
     private fun ensureFboSize(width: Int, height: Int, quality: ShipQuality) {
-        val targetW = max(2, (width * quality.fboScale).roundToInt())
-        val targetH = max(2, (height * quality.fboScale).roundToInt())
+        var targetW = max(2, (width * quality.fboScale).roundToInt())
+        var targetH = max(2, (height * quality.fboScale).roundToInt())
+        val maxShipEdge = when (quality) {
+            ShipQuality.LOW -> 800
+            ShipQuality.AUTO -> 1280
+            ShipQuality.GOOD -> 1440
+            ShipQuality.BEST -> 1800
+        }
+        val longest = max(targetW, targetH)
+        if (longest > maxShipEdge) {
+            val k = maxShipEdge.toDouble() / longest.toDouble()
+            targetW = max(2, (targetW * k).roundToInt())
+            targetH = max(2, (targetH * k).roundToInt())
+        }
         if (targetW == fboWidth && targetH == fboHeight) return
         fboWidth = targetW
         fboHeight = targetH

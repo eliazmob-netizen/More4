@@ -99,7 +99,10 @@ export function solarAdjusted(
   const targetSunsetCompass = camDeg + (clamp(sunsetWaterPos, 0, 1) - 0.5) * 22.0;
   const targetSunsetAz = (targetSunsetCompass - 180.0) * D;
   const deltaAz = wrapDeg((targetSunsetAz - natSunsetAz) / D) * D;
-  return { el: raw.el, az: raw.az + deltaAz };
+  const rawElDeg = raw.el / D;
+  const clampedEl =
+    rawElDeg > 10.0 ? (10.0 + 11.5 * Math.tanh((rawElDeg - 10.0) / 20.0)) * D : raw.el;
+  return { el: clampedEl, az: raw.az + deltaAz };
 }
 
 function findAstronomicalMoonAnchorAz(lat: number, doy: number, ph: number): number {
