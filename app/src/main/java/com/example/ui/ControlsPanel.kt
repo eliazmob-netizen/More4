@@ -2081,6 +2081,12 @@ private fun LighthouseTabContent(
             Triple(LighthouseStyle.COTTAGE, R.string.lh_style_cottage, R.string.lh_style_cottage_desc),
             Triple(LighthouseStyle.STRIPED, R.string.lh_style_striped, R.string.lh_style_striped_desc),
             Triple(LighthouseStyle.STONE, R.string.lh_style_stone, R.string.lh_style_stone_desc),
+            Triple(LighthouseStyle.PORTLAND_HEAD, R.string.lh_style_portland_head, R.string.lh_style_portland_head_desc),
+            Triple(LighthouseStyle.EDDYSTONE, R.string.lh_style_eddystone, R.string.lh_style_eddystone_desc),
+            Triple(LighthouseStyle.PETIT_MINOU, R.string.lh_style_petit_minou, R.string.lh_style_petit_minou_desc),
+            Triple(LighthouseStyle.FANAD_HEAD, R.string.lh_style_fanad_head, R.string.lh_style_fanad_head_desc),
+            Triple(LighthouseStyle.DRAGONFIRE, R.string.lh_style_dragonfire, R.string.lh_style_dragonfire_desc),
+            Triple(LighthouseStyle.ST_CLEMENT, R.string.lh_style_st_clement, R.string.lh_style_st_clement_desc),
         )
         styleEntries.forEach { (style, titleRes, descRes) ->
             val selected = s.lhStyle == style
@@ -2219,39 +2225,87 @@ private fun LighthousePreviewThumb(
             size = Size(w, h - horizonY),
         )
 
-        // Beam glow leftwards
-        val cx = if (style == LighthouseStyle.COTTAGE) w * 0.42f else w * 0.50f
-        val lanternY = h * 0.25f
-        val beamPath = Path().apply {
-            moveTo(cx, lanternY)
-            lineTo(0f, lanternY - h * 0.14f)
-            lineTo(0f, lanternY + h * 0.14f)
-            close()
+        val isDragon = style == LighthouseStyle.DRAGONFIRE
+        val isClement = style == LighthouseStyle.ST_CLEMENT
+        val cx = when (style) {
+            LighthouseStyle.COTTAGE -> w * 0.42f
+            LighthouseStyle.PORTLAND_HEAD -> w * 0.64f
+            LighthouseStyle.FANAD_HEAD -> w * 0.40f
+            LighthouseStyle.ST_CLEMENT -> w * 0.37f
+            else -> w * 0.50f
         }
-        drawPath(
-            path = beamPath,
-            brush = Brush.horizontalGradient(
-                0f to Color(0x28FFE299),
-                1f to Color(0xCCFFE299),
-            ),
-        )
+        val lanternY = if (isClement) h * 0.29f else h * 0.25f
+        val beamStartColor = if (isDragon) Color(0xCC48B8FF) else Color(0xCCFFE299)
+        val beamEndColor = if (isDragon) Color(0x2848B8FF) else Color(0x28FFE299)
+        if (isDragon) {
+            drawCircle(
+                color = Color(0x4538BDF8),
+                radius = h * 0.20f,
+                center = Offset(cx, lanternY),
+            )
+        } else {
+            val beamPath = Path().apply {
+                moveTo(cx, lanternY)
+                lineTo(0f, lanternY - h * 0.14f)
+                lineTo(0f, lanternY + h * 0.14f)
+                close()
+            }
+            drawPath(
+                path = beamPath,
+                brush = Brush.horizontalGradient(
+                    0f to beamEndColor,
+                    1f to beamStartColor,
+                ),
+            )
+        }
 
         // Craggy rocky island base
         val rockPath = Path().apply {
-            moveTo(w * 0.14f, horizonY + h * 0.04f)
-            lineTo(w * 0.28f, horizonY - h * 0.06f)
+            moveTo(w * 0.12f, horizonY + h * 0.04f)
+            lineTo(w * 0.26f, horizonY - h * 0.06f)
             lineTo(w * 0.48f, horizonY - h * 0.09f)
-            lineTo(w * 0.72f, horizonY - h * 0.05f)
-            lineTo(w * 0.88f, horizonY + h * 0.04f)
+            lineTo(w * 0.74f, horizonY - h * 0.05f)
+            lineTo(w * 0.90f, horizonY + h * 0.04f)
             close()
         }
-        drawPath(rockPath, Color(0xFF282421))
+        drawPath(rockPath, if (isDragon) Color(0xFF191A22) else Color(0xFF282421))
+        if (style == LighthouseStyle.PORTLAND_HEAD || style == LighthouseStyle.FANAD_HEAD || style == LighthouseStyle.ST_CLEMENT) {
+            val turfPath = Path().apply {
+                moveTo(w * 0.22f, horizonY - h * 0.03f)
+                lineTo(w * 0.48f, horizonY - h * 0.09f)
+                lineTo(w * 0.76f, horizonY - h * 0.03f)
+                close()
+            }
+            drawPath(turfPath, Color(0xB32F4A24))
+        }
+
+        // Petit Minou viaduct
+        if (style == LighthouseStyle.PETIT_MINOU) {
+            val baseY0 = horizonY - h * 0.04f
+            val bridgePath = Path().apply {
+                moveTo(cx + w * 0.03f, baseY0 - h * 0.16f)
+                lineTo(w * 0.86f, baseY0 - h * 0.04f)
+                lineTo(w * 0.86f, baseY0 + h * 0.02f)
+                lineTo(cx + w * 0.03f, baseY0 + h * 0.02f)
+                close()
+            }
+            drawPath(bridgePath, Color(0xFF5F5B55))
+            drawCircle(Color(0xFF284768), radius = h * 0.075f, center = Offset(w * 0.67f, baseY0 - h * 0.01f))
+        }
 
         // Tower
         val baseY = horizonY - h * 0.04f
-        val topY = h * 0.30f
-        val baseW = w * 0.095f
-        val topW = w * 0.06f
+        val topY = if (isClement) h * 0.34f else h * 0.30f
+        val baseW = when (style) {
+            LighthouseStyle.EDDYSTONE -> w * 0.115f
+            LighthouseStyle.DRAGONFIRE -> w * 0.110f
+            else -> w * 0.095f
+        }
+        val topW = when (style) {
+            LighthouseStyle.EDDYSTONE -> w * 0.055f
+            LighthouseStyle.DRAGONFIRE -> w * 0.075f
+            else -> w * 0.060f
+        }
         val towerPath = Path().apply {
             moveTo(cx - baseW * 0.5f, baseY)
             lineTo(cx - topW * 0.5f, topY)
@@ -2263,7 +2317,6 @@ private fun LighthousePreviewThumb(
             LighthouseStyle.COTTAGE -> {
                 drawPath(towerPath, Color(0xFFECE8DF))
                 drawRect(Color(0xFF625E58), Offset(cx - baseW * 0.48f, baseY - h * 0.08f), Size(baseW * 0.96f, h * 0.08f))
-                // Keeper's cottage attached on right
                 val cLeft = cx + baseW * 0.28f
                 val cRight = cx + w * 0.26f
                 val cTop = horizonY - h * 0.21f
@@ -2276,9 +2329,7 @@ private fun LighthousePreviewThumb(
                     close()
                 }
                 drawPath(roofPath, Color(0xFF1F242C))
-                // Chimney on right roof slope
                 drawRect(Color(0xFF3E3834), Offset(cRight - w * 0.07f, cTop - h * 0.14f), Size(w * 0.03f, h * 0.09f))
-                // Two glowing cottage windows
                 val winY = cTop + h * 0.06f
                 drawRect(Color(0xFFFFCA68), Offset(cLeft + w * 0.04f, winY), Size(w * 0.035f, h * 0.05f))
                 drawRect(Color(0xFFFFCA68), Offset(cRight - w * 0.08f, winY), Size(w * 0.035f, h * 0.05f))
@@ -2287,21 +2338,128 @@ private fun LighthousePreviewThumb(
                 drawPath(towerPath, Color(0xFFEEECE5))
                 drawRect(Color(0xFFC22620), Offset(cx - baseW * 0.42f, (baseY + topY) * 0.48f), Size(baseW * 0.84f, h * 0.09f))
             }
-            LighthouseStyle.STONE -> {
+            LighthouseStyle.STONE, LighthouseStyle.PETIT_MINOU -> {
                 drawPath(towerPath, Color(0xFF7D786F))
+            }
+            LighthouseStyle.PORTLAND_HEAD -> {
+                drawPath(towerPath, Color(0xFFECEAE2))
+                drawRect(Color(0xFF524F4C), Offset(w * 0.25f, baseY - h * 0.04f), Size(w * 0.31f, h * 0.04f))
+                drawRect(Color(0xFFECEAE2), Offset(w * 0.26f, baseY - h * 0.14f), Size(w * 0.20f, h * 0.10f))
+                drawRect(Color(0xFF23372D), Offset(w * 0.27f, baseY - h * 0.12f), Size(w * 0.16f, h * 0.075f))
+                val pRoof = Path().apply {
+                    moveTo(w * 0.25f, baseY - h * 0.14f)
+                    lineTo(w * 0.49f, baseY - h * 0.29f)
+                    lineTo(w * 0.49f, baseY - h * 0.14f)
+                    close()
+                }
+                drawPath(pRoof, Color(0xFF9F2B22))
+                drawRect(Color(0xFF6F251E), Offset(w * 0.34f, baseY - h * 0.25f), Size(w * 0.015f, h * 0.055f))
+                drawRect(Color(0xFF6F251E), Offset(w * 0.44f, baseY - h * 0.30f), Size(w * 0.015f, h * 0.045f))
+                val pGable = Path().apply {
+                    moveTo(w * 0.45f, baseY - h * 0.19f)
+                    lineTo(w * 0.50f, baseY - h * 0.29f)
+                    lineTo(w * 0.56f, baseY - h * 0.19f)
+                    lineTo(w * 0.56f, baseY)
+                    lineTo(w * 0.45f, baseY)
+                    close()
+                }
+                drawPath(pGable, Color(0xFFDCD9D0))
+                drawRect(Color(0xFFFFCA68), Offset(w * 0.47f, baseY - h * 0.15f), Size(w * 0.022f, h * 0.042f))
+                drawRect(Color(0xFFFFCA68), Offset(w * 0.515f, baseY - h * 0.15f), Size(w * 0.022f, h * 0.042f))
+            }
+            LighthouseStyle.EDDYSTONE -> {
+                drawPath(towerPath, Color(0xFFECE8DF))
+                drawRect(Color(0xFF4F4C48), Offset(cx - w * 0.068f, baseY - h * 0.06f), Size(w * 0.136f, h * 0.06f))
+                drawRect(Color(0xFFC22620), Offset(cx - w * 0.042f, topY + h * 0.07f), Size(w * 0.084f, h * 0.065f))
+                drawRect(Color(0xFFC22620), Offset(cx - w * 0.048f, topY + h * 0.19f), Size(w * 0.096f, h * 0.065f))
+            }
+            LighthouseStyle.FANAD_HEAD -> {
+                drawPath(towerPath, Color(0xFFECEAE2))
+                drawRect(Color(0xFFE4E2DA), Offset(cx + w * 0.07f, baseY - h * 0.13f), Size(w * 0.22f, h * 0.13f))
+                val fRoof = Path().apply {
+                    moveTo(cx + w * 0.06f, baseY - h * 0.13f)
+                    lineTo(cx + w * 0.30f, baseY - h * 0.13f)
+                    lineTo(cx + w * 0.28f, baseY - h * 0.22f)
+                    lineTo(cx + w * 0.08f, baseY - h * 0.22f)
+                    close()
+                }
+                drawPath(fRoof, Color(0xFF262C34))
+                val fGable = Path().apply {
+                    moveTo(cx + w * 0.025f, baseY - h * 0.13f)
+                    lineTo(cx + w * 0.075f, baseY - h * 0.22f)
+                    lineTo(cx + w * 0.125f, baseY - h * 0.13f)
+                    lineTo(cx + w * 0.125f, baseY)
+                    lineTo(cx + w * 0.025f, baseY)
+                    close()
+                }
+                drawPath(fGable, Color(0xFFEFEDE6))
+                drawRect(Color(0xFFFFCA68), Offset(cx + w * 0.062f, baseY - h * 0.11f), Size(w * 0.022f, h * 0.048f))
+                drawRect(Color(0xFFFFCA68), Offset(cx + w * 0.17f, baseY - h * 0.10f), Size(w * 0.022f, h * 0.048f))
+                drawRect(Color(0xFF6F6A61), Offset(w * 0.26f, baseY - h * 0.04f), Size(w * 0.48f, h * 0.06f))
+            }
+            LighthouseStyle.DRAGONFIRE -> {
+                drawPath(towerPath, Color(0xFF1F232C))
+                drawRect(Color(0xFFA85A24), Offset(cx - w * 0.048f, topY + h * 0.12f), Size(w * 0.096f, h * 0.032f))
+                drawRect(Color(0xFFA85A24), Offset(cx - w * 0.052f, topY + h * 0.24f), Size(w * 0.104f, h * 0.032f))
+            }
+            LighthouseStyle.ST_CLEMENT -> {
+                drawPath(towerPath, Color(0xFF787268))
+                val naveRoof = Path().apply {
+                    moveTo(cx + w * 0.03f, baseY - h * 0.12f)
+                    lineTo(cx + w * 0.20f, baseY - h * 0.26f)
+                    lineTo(cx + w * 0.20f, baseY - h * 0.12f)
+                    close()
+                }
+                drawPath(naveRoof, Color(0xFF22252B))
+                val cGable = Path().apply {
+                    moveTo(cx + w * 0.14f, baseY - h * 0.18f)
+                    lineTo(cx + w * 0.21f, baseY - h * 0.29f)
+                    lineTo(cx + w * 0.28f, baseY - h * 0.18f)
+                    lineTo(cx + w * 0.28f, baseY)
+                    lineTo(cx + w * 0.14f, baseY)
+                    close()
+                }
+                drawPath(cGable, Color(0xFF6E685F))
+                drawRect(Color(0xFFFFBF50), Offset(cx + w * 0.17f, baseY - h * 0.11f), Size(w * 0.016f, h * 0.065f))
+                drawRect(Color(0xFFFFBF50), Offset(cx + w * 0.20f, baseY - h * 0.13f), Size(w * 0.018f, h * 0.085f))
+                drawRect(Color(0xFFFFBF50), Offset(cx + w * 0.232f, baseY - h * 0.11f), Size(w * 0.016f, h * 0.065f))
             }
         }
 
-        // Gallery + Lantern + Conical roof
-        drawRect(Color(0xFF151920), Offset(cx - topW * 0.82f, topY - h * 0.025f), Size(topW * 1.64f, h * 0.03f))
-        drawRect(Color(0xFFFFDC7A), Offset(cx - topW * 0.42f, lanternY - h * 0.035f), Size(topW * 0.84f, h * 0.08f))
-        val capPath = Path().apply {
-            moveTo(cx - topW * 0.65f, lanternY - h * 0.035f)
-            lineTo(cx, lanternY - h * 0.14f)
-            lineTo(cx + topW * 0.65f, lanternY - h * 0.035f)
-            close()
+        // Gallery + Lantern + Conical roof / Brazier / Belfry
+        if (isDragon) {
+            drawRect(Color(0xFF171920), Offset(cx - topW * 0.60f, topY - h * 0.03f), Size(topW * 1.20f, h * 0.035f))
+            val flPath = Path().apply {
+                moveTo(cx - topW * 0.36f, topY - h * 0.03f)
+                lineTo(cx, topY - h * 0.18f)
+                lineTo(cx + topW * 0.36f, topY - h * 0.03f)
+                close()
+            }
+            drawPath(flPath, Color(0xFF38BDF8))
+        } else if (isClement) {
+            drawRect(Color(0xFF6B655C), Offset(cx - topW * 0.65f, topY - h * 0.03f), Size(topW * 1.30f, h * 0.035f))
+            drawRect(Color(0xFF3A2A1E), Offset(cx - topW * 0.45f, topY - h * 0.11f), Size(topW * 0.14f, h * 0.08f))
+            drawRect(Color(0xFF3A2A1E), Offset(cx + topW * 0.31f, topY - h * 0.11f), Size(topW * 0.14f, h * 0.08f))
+            drawRect(Color(0xFFFFDA75), Offset(cx - topW * 0.18f, topY - h * 0.095f), Size(topW * 0.36f, h * 0.045f))
+            val pyrPath = Path().apply {
+                moveTo(cx - topW * 0.68f, topY - h * 0.11f)
+                lineTo(cx, topY - h * 0.24f)
+                lineTo(cx + topW * 0.68f, topY - h * 0.11f)
+                close()
+            }
+            drawPath(pyrPath, Color(0xFF4A392A))
+        } else {
+            val isRedCap = style == LighthouseStyle.STRIPED || style == LighthouseStyle.EDDYSTONE
+            drawRect(if (style == LighthouseStyle.EDDYSTONE) Color(0xFF8C1916) else Color(0xFF151920), Offset(cx - topW * 0.82f, topY - h * 0.025f), Size(topW * 1.64f, h * 0.03f))
+            drawRect(Color(0xFFFFDC7A), Offset(cx - topW * 0.42f, lanternY - h * 0.035f), Size(topW * 0.84f, h * 0.08f))
+            val capPath = Path().apply {
+                moveTo(cx - topW * 0.65f, lanternY - h * 0.035f)
+                lineTo(cx, lanternY - h * 0.14f)
+                lineTo(cx + topW * 0.65f, lanternY - h * 0.035f)
+                close()
+            }
+            drawPath(capPath, if (isRedCap) Color(0xFF8C1916) else Color(0xFF1C2027))
         }
-        drawPath(capPath, if (style == LighthouseStyle.STRIPED) Color(0xFF8C1916) else Color(0xFF1C2027))
     }
 }
 

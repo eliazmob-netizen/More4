@@ -100,6 +100,12 @@ enum class LighthouseStyle(val id: String) {
     COTTAGE("cottage"),
     STRIPED("striped"),
     STONE("stone"),
+    PORTLAND_HEAD("portland_head"),
+    EDDYSTONE("eddystone"),
+    PETIT_MINOU("petit_minou"),
+    FANAD_HEAD("fanad_head"),
+    DRAGONFIRE("dragonfire"),
+    ST_CLEMENT("st_clement"),
 }
 
 enum class WallpaperScrollMode {

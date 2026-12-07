@@ -687,12 +687,23 @@ export function SeaCanvas({
       gl.uniform1f(u1.uSunsetStr, p.sunsetStrength);
       gl.uniform3fv(u1.uObj, p.obj);
       gl.uniform3f(u1.uLook, pit, rollWave, bobY);
+      const lhStyleIdx: Record<string, number> = {
+        cottage: 0,
+        striped: 1,
+        stone: 2,
+        portland_head: 3,
+        eddystone: 4,
+        petit_minou: 5,
+        fanad_head: 6,
+        dragonfire: 7,
+        st_clement: 8,
+      };
       gl.uniform4f(
         u1.uLH,
         p.lh,
         p.lhMode === 'fixed' ? 0 : p.lhMode === 'slow' ? 1 : 2,
         p.lhFixedB,
-        p.lhStyle === 'cottage' ? 0 : p.lhStyle === 'striped' ? 1 : 2,
+        lhStyleIdx[p.lhStyle] ?? 0,
       );
       gl.uniform3f(u1.uCloudLayers, p.cloudLow, p.cloudMid, p.cloudHigh);
       gl.uniform3fv(u1.uSun, p.sun);

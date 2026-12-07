@@ -1,6 +1,15 @@
 export type QualityMode = 'auto' | 'eco' | 'max';
 export type LighthouseMode = 'fixed' | 'slow' | 'fast';
-export type LighthouseStyle = 'cottage' | 'striped' | 'stone';
+export type LighthouseStyle =
+  | 'cottage'
+  | 'striped'
+  | 'stone'
+  | 'portland_head'
+  | 'eddystone'
+  | 'petit_minou'
+  | 'fanad_head'
+  | 'dragonfire'
+  | 'st_clement';
 export type ColorProfile = 'vivid' | 'real';
 
 export type ShipId = 'vingilot_large' | 'vingilot_mini';
