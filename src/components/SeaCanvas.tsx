@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type MutableRefObject, useEffect, useRef, useState } from 'react';
 import {
   bakeRow,
   clamp,
@@ -17,6 +17,7 @@ import {
 } from '../simulation/atmosphere';
 import {
   createGull,
+  isShipCullNeeded,
   renderOverlay,
   rotateGullWorld,
   rotateShipWorld,
@@ -31,6 +32,7 @@ import {
   type FrameParams,
   type GullState,
   type LightModel,
+  type LiveShipSnapshot,
   type SeaState,
   type ShipId,
   type ShipRotationMode,
@@ -44,6 +46,7 @@ interface SeaCanvasProps {
   exploreLook: { yaw: number; pitch: number };
   timeRevision: number;
   spawnShipRequest: number;
+  liveShipRef?: MutableRefObject<LiveShipSnapshot | null>;
   onDragLook: (dxDeg: number, dyDeg: number) => void;
   onDoubleTapReset: () => void;
   onAdvanceSunsetSymphony: () => void;
@@ -56,6 +59,7 @@ export function SeaCanvas({
   exploreLook,
   timeRevision,
   spawnShipRequest,
+  liveShipRef,
   onDragLook,
   onDoubleTapReset,
   onAdvanceSunsetSymphony,
@@ -68,6 +72,8 @@ export function SeaCanvas({
   const stateRef = useRef(seaState);
   stateRef.current = seaState;
   const exploreRef = useRef(exploreLook);
+  const liveShipOutRef = useRef(liveShipRef);
+  liveShipOutRef.current = liveShipRef;
   exploreRef.current = exploreLook;
   const timeRevRef = useRef(timeRevision);
   const spawnRef = useRef(spawnShipRequest);
@@ -559,14 +565,7 @@ export function SeaCanvas({
         ship.fast = s.fastShip;
         stepShip(ship, ds, timeSec, s.wind, s.windDir, camEff);
         const panoramaActive = s.scrollMode === 'panorama' || s.gyroMode !== 'off';
-        const radialDist = Math.hypot(ship.x, ship.z);
-        const shouldCullShip = panoramaActive
-          ? radialDist < 12 || radialDist > 420
-          : (() => {
-              const maxOffscreenX = Math.max(84, ship.z * 0.72 + 28);
-              return ship.z < 16 || ship.z > 480 || Math.abs(ship.x) > maxOffscreenX;
-            })();
-        if (shouldCullShip) {
+        if (isShipCullNeeded(ship, panoramaActive)) {
           ship = null;
           nextAutoShipMs = now + 9_000 + Math.random() * 9_000;
         }
@@ -645,7 +644,22 @@ export function SeaCanvas({
             colorProfile: s.colorProfile,
             params: p,
           })
-        : { hasShip: false, shipTex: null, waterlineV: 0.5, reflectAlpha: 0 };
+        : { hasShip: false, shipTex: null, waterlineV: 0.5, reflectAlpha: 0, behindLighthouse: false };
+
+      if (liveShipOutRef.current) {
+        liveShipOutRef.current.current = {
+          active: shipRes.hasShip && ship !== null,
+          x: ship?.x ?? 0,
+          z: ship?.z ?? 0,
+          psi: ship?.psi ?? 0,
+          mode: ship?.mode ?? 0,
+          age: ship?.age ?? 0,
+          shipId: ship?.shipId ?? s.selectedShipId,
+          camEff,
+          behindLighthouse: shipRes.behindLighthouse,
+          aspect: cv.width / Math.max(1, cv.height),
+        };
+      }
 
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
       gl.enableVertexAttribArray(0);
@@ -741,7 +755,7 @@ export function SeaCanvas({
         shipRes.waterlineV,
         shipRes.reflectAlpha,
         0.002 + s.wind * 0.0045,
-        shipRes.hasShip ? 1 : 0,
+        shipRes.hasShip ? (shipRes.behindLighthouse ? 2 : 1) : 0,
       );
       gl.uniform1f(u2.uTime, timeSec);
       gl.uniform1f(u2.uRain, s.rain);

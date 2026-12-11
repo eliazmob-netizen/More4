@@ -3,7 +3,9 @@ package com.example.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -45,6 +47,7 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material.icons.rounded.ViewCarousel
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.Waves
@@ -72,6 +75,8 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -101,6 +106,7 @@ import com.example.simulation.LighthouseMode
 import com.example.simulation.LighthouseStyle
 import com.example.simulation.MoonPathMode
 import com.example.simulation.QualityMode
+import com.example.simulation.SeaRenderer
 import com.example.simulation.ShipCatalog
 import com.example.simulation.ShipId
 import com.example.simulation.ShipQuality
@@ -120,7 +126,7 @@ import com.example.ui.theme.SkyCyan
 import com.example.ui.theme.SunAmber
 import kotlin.math.roundToInt
 
-private enum class SettingsTab { SKY, WEATHER, SHIPS, LIGHTHOUSE, WALLPAPER }
+private enum class SettingsTab { SKY, WEATHER, SHIPS, LIGHTHOUSE, WALLPAPER, HIDDEN }
 
 @Composable
 fun ControlsPanel(
@@ -181,10 +187,14 @@ fun ControlsPanel(
     onSelectMoonPathMode: (MoonPathMode) -> Unit = {},
     onMoonWaterPosChanged: (Double) -> Unit = {},
     onPreviewMoon: () -> Unit = {},
+    liveShipProvider: () -> SeaRenderer.LiveShipSnapshot = { SeaRenderer.LiveShipSnapshot() },
+    onUnlockHiddenMenu: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val s = uiState.seaState
     var selectedTab by remember { mutableStateOf(SettingsTab.SKY) }
+    var headerTapCount by remember { mutableIntStateOf(0) }
+    var lastHeaderTapMs by remember { mutableLongStateOf(0L) }
 
     Surface(
         modifier = modifier
@@ -207,7 +217,26 @@ fun ControlsPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {
+                            val now = android.os.SystemClock.uptimeMillis()
+                            if (now - lastHeaderTapMs > 4000L) {
+                                headerTapCount = 0
+                            }
+                            lastHeaderTapMs = now
+                            headerTapCount++
+                            if (headerTapCount >= 10) {
+                                headerTapCount = 0
+                                onUnlockHiddenMenu()
+                                selectedTab = SettingsTab.HIDDEN
+                            }
+                        },
+                ) {
                     Text(
                         text = stringResource(R.string.settings_title),
                         style = MaterialTheme.typography.titleSmall,
@@ -298,6 +327,15 @@ fun ControlsPanel(
                     onClick = { selectedTab = SettingsTab.WALLPAPER },
                     testTag = "tab_wallpaper",
                 )
+                if (uiState.hiddenMenuUnlocked) {
+                    SettingsTabButton(
+                        label = stringResource(R.string.tab_hidden),
+                        icon = Icons.Rounded.Visibility,
+                        selected = selectedTab == SettingsTab.HIDDEN,
+                        onClick = { selectedTab = SettingsTab.HIDDEN },
+                        testTag = "tab_hidden",
+                    )
+                }
             }
 
             Column(
@@ -385,6 +423,14 @@ fun ControlsPanel(
                             onQualityChanged = onQualityChanged,
                             onToggleFps = onToggleFps,
                         )
+                    }
+                    SettingsTab.HIDDEN -> {
+                        if (uiState.hiddenMenuUnlocked) {
+                            HiddenTrajectoriesTab(
+                                uiState = uiState,
+                                liveShipProvider = liveShipProvider,
+                            )
+                        }
                     }
                 }
             }

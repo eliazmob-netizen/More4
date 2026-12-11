@@ -55,6 +55,23 @@ class SeaRenderer(
     var yawD: Double = 0.0
     @Volatile
     var pitD: Double = 0.0
+    data class LiveShipSnapshot(
+        val active: Boolean = false,
+        val x: Double = 0.0,
+        val z: Double = 0.0,
+        val psi: Double = 0.0,
+        val mode: Int = 0,
+        val age: Double = 0.0,
+        val shipId: ShipId = ShipId.VINGILOT_LARGE,
+        val camEff: Double = 260.5,
+        val behindLighthouse: Boolean = false,
+        val aspect: Float = 0.5625f,
+    )
+
+    @Volatile
+    var liveShipSnapshot: LiveShipSnapshot = LiveShipSnapshot()
+        private set
+
     @Volatile
     var safeTopPx: Int = 0
 
@@ -311,12 +328,19 @@ class SeaRenderer(
         resizeSceneBuffers()
     }
 
+    private fun isLargeTabletSurface(): Boolean =
+        cvWidth.toLong() * cvHeight.toLong() >= 2_400_000L || min(cvWidth, cvHeight) >= 1200
+
     private fun resizeSceneBuffers() {
+        val isLargePanel = isLargeTabletSurface()
+        if (config.state.qualityMode == QualityMode.AUTO) {
+            cap = if (isLargePanel) 30 else QualityMode.AUTO.targetFps
+        }
         var targetW = max(2, (cvWidth * qs).roundToInt())
         var targetH = max(2, (cvHeight * qs).roundToInt())
         val maxPass1Edge = when (config.state.qualityMode) {
             QualityMode.ECO -> 960
-            QualityMode.AUTO -> 1280
+            QualityMode.AUTO -> if (isLargePanel) 1152 else 1280
             QualityMode.MAX -> 1600
         }
         val longest = max(targetW, targetH)
@@ -378,20 +402,25 @@ class SeaRenderer(
         if (cfg.qualityRevision != lastQualityRevision) {
             lastQualityRevision = cfg.qualityRevision
             val qm = cfg.state.qualityMode
-            cap = qm.targetFps
+            cap = if (qm == QualityMode.AUTO && cvWidth > 2 && cvHeight > 2 && isLargeTabletSurface()) {
+                30
+            } else {
+                qm.targetFps
+            }
             qs = qm.scale
-            bench = if (qm == QualityMode.AUTO) 0 else 9
+            bench = 9
             ema = 1000.0 / cap
             resizeSceneBuffers()
         }
 
         val budgetMs = 1000.0 / cap
-        if (cfg.state.qualityMode == QualityMode.ECO) {
+        if (cap in 1..59) {
+            val targetIntervalMs = budgetMs.toLong() - 1L
             val nowBeforeSleep = SystemClock.uptimeMillis()
             val elapsedSinceLast = nowBeforeSleep - lastFrameStartMs
-            if (elapsedSinceLast in 0 until (budgetMs.toLong() - 2L)) {
+            if (elapsedSinceLast in 0 until targetIntervalMs) {
                 try {
-                    Thread.sleep((budgetMs.toLong() - 2L - elapsedSinceLast).coerceAtLeast(1L))
+                    Thread.sleep((targetIntervalMs - elapsedSinceLast).coerceAtLeast(1L))
                 } catch (_: InterruptedException) {
                 }
             }
@@ -518,14 +547,7 @@ class SeaRenderer(
             currentShip.fast = s.fastShip
             currentShip.step(ds, timeSecD, s.wind, s.windDir, camEff)
             val panoramaActive = s.scrollMode == WallpaperScrollMode.PANORAMA || s.gyroMode != GyroMode.OFF
-            val radialDist = hypot(currentShip.x, currentShip.z)
-            val shouldCullShip = if (panoramaActive) {
-                radialDist < 12.0 || radialDist > 420.0 || (currentShip.t > 105.0 && radialDist > 210.0)
-            } else {
-                val maxOffscreenX = max(84.0, currentShip.z * 0.72 + 28.0)
-                currentShip.z < 16.0 || currentShip.z > 480.0 || abs(currentShip.x) > maxOffscreenX
-            }
-            if (shouldCullShip) {
+            if (currentShip.isCullNeeded(panoramaActive)) {
                 ship = null
                 nextAutoShipMs = now + 9_000L + Random.nextLong(9_000L)
             }
@@ -561,7 +583,7 @@ class SeaRenderer(
         val maxDim = max(cvWidth, cvHeight)
         val targetOvMax = when (s.qualityMode) {
             QualityMode.MAX -> 1440
-            QualityMode.AUTO -> 1100
+            QualityMode.AUTO -> 960
             QualityMode.ECO -> 840
         }
         val ovScale = if (maxDim > targetOvMax) targetOvMax.toFloat() / maxDim.toFloat() else 1f
@@ -572,7 +594,7 @@ class SeaRenderer(
         val camRotatedForOv = abs(AtmosphereMath.wrapDeg(camEff - lastOverlayCamEff)) > 0.25
         val ovMinIntervalMs = when (s.qualityMode) {
             QualityMode.MAX -> 16L
-            QualityMode.AUTO -> 28L
+            QualityMode.AUTO -> 33L
             QualityMode.ECO -> 36L
         }
         val needOverlayUpload = (hasOverlayObjects && (camRotatedForOv || now - lastOverlayUploadMs >= ovMinIntervalMs)) || !ovClearedEmpty
@@ -647,6 +669,20 @@ class SeaRenderer(
             ambientColor = p.amb,
             colorProfile = s.colorProfile,
             params = p,
+        )
+
+        val curShipNow = ship
+        liveShipSnapshot = LiveShipSnapshot(
+            active = shipRes.hasShip && curShipNow != null,
+            x = curShipNow?.x ?: 0.0,
+            z = curShipNow?.z ?: 0.0,
+            psi = curShipNow?.psi ?: 0.0,
+            mode = curShipNow?.mode ?: 0,
+            age = curShipNow?.t ?: 0.0,
+            shipId = curShipNow?.shipId ?: s.selectedShipId,
+            camEff = camEff,
+            behindLighthouse = shipRes.behindLighthouse,
+            aspect = cvWidth.toFloat() / max(1, cvHeight).toFloat(),
         )
 
         GLES20.glDisable(GLES20.GL_DEPTH_TEST)
@@ -750,7 +786,7 @@ class SeaRenderer(
             shipRes.waterlineV,
             shipRes.reflectAlpha,
             (0.0025f + 0.011f * s.wind.toFloat()).coerceIn(0.0025f, 0.014f),
-            if (shipRes.hasShip) 1f else 0f,
+            if (!shipRes.hasShip) 0f else if (shipRes.behindLighthouse) 2f else 1f,
         )
         GLES20.glActiveTexture(GLES20.GL_TEXTURE4)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, hudTex)
@@ -787,21 +823,6 @@ class SeaRenderer(
         if (!reportedSceneReady && frameCount >= 4 && now - firstFrameMs >= 220L) {
             reportedSceneReady = true
             onSceneReady?.invoke(true)
-        }
-
-        if (s.qualityMode == QualityMode.AUTO &&
-            frameCount > 15 &&
-            ((bench < 4 && frameCount % 20 == 0) || frameCount % 300 == 0)
-        ) {
-            if (ema > budgetMs * 1.22 && qs > 0.34f) {
-                val step = if (ema > budgetMs * 1.8) 0.10f else 0.07f
-                qs = max(0.32f, qs - step)
-                resizeSceneBuffers()
-                bench++
-                ema = budgetMs
-            } else if (bench < 4) {
-                bench = 9
-            }
         }
 
         if (frameCount % 20 == 0 || now - statusUpdatedMs > 1200L) {

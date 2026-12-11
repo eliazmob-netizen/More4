@@ -71,6 +71,7 @@
     <string name="tab_ships">Корабли</string>
     <string name="tab_lighthouse">Маяки</string>
     <string name="tab_wallpaper">Обои</string>
+    <string name="tab_hidden">Скрытое</string>
     <string name="section_scenes_title">Готовые сцены</string>
     <string name="section_scenes_subtitle">Выставляют ракурс, время и погоду под кадр</string>
     <string name="section_time_title">Время суток</string>

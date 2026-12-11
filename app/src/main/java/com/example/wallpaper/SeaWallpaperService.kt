@@ -713,6 +713,10 @@ private class WallpaperGlThread(
     }
 
     override fun run() {
+        try {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_LESS_FAVORABLE)
+        } catch (_: Throwable) {
+        }
         var eglDisplay: EGLDisplay = EGL14.EGL_NO_DISPLAY
         var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
         var eglSurface: EGLSurface = EGL14.EGL_NO_SURFACE

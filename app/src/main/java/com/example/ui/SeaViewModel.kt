@@ -75,6 +75,7 @@ data class SeaUiState(
     val isCheckingUpdates: Boolean = false,
     val updateStatusText: String? = null,
     val updateApkUrl: String? = null,
+    val hiddenMenuUnlocked: Boolean = false,
 )
 
 class SeaViewModel(application: Application) : AndroidViewModel(application) {
@@ -1906,6 +1907,10 @@ class SeaViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    fun unlockHiddenMenu() {
+        _uiState.update { it.copy(hiddenMenuUnlocked = true) }
     }
 
     override fun onCleared() {

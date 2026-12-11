@@ -204,6 +204,7 @@ class ShipState(
     var x: Double,
     var z: Double,
     var psi: Double,
+    var mode: Int = 0,
     var shipId: ShipId = ShipId.VINGILOT_LARGE,
     var v: Double = 3.6,
     var fast: Boolean = false,
@@ -239,6 +240,16 @@ class ShipState(
             sp.x = sx
             sp.z = sz
         }
+    }
+
+    fun isCullNeeded(panoramaActive: Boolean): Boolean {
+        val radialDist = hypot(x, z)
+        if (panoramaActive) {
+            return radialDist < 12.0 || radialDist > 720.0
+        }
+        val minEdgeX = if (mode == 5 || mode == 6) 145.0 else 84.0
+        val maxOffscreenX = max(minEdgeX, z * 0.72 + 28.0)
+        return z < 16.0 || z > 705.0 || kotlin.math.abs(x) > maxOffscreenX
     }
 
     fun step(
@@ -286,10 +297,22 @@ class ShipState(
         val sailSpeed = if (fast) 12.5 else 3.6
         val rowSpeed = if (fast) 9.5 else 2.45
         val windBlend = AtmosphereMath.clamp((wind - 0.08) / 0.14, 0.0, 1.0)
-        val speed = sailSpeed * windBlend + rowSpeed * (1.0 - windBlend) * (0.4 + 0.6 * oarDeploy)
+        val baseSpeed = sailSpeed * windBlend + rowSpeed * (1.0 - windBlend) * (0.4 + 0.6 * oarDeploy)
+        val distScale = 1.0 + AtmosphereMath.clamp((z - 180.0) / 180.0, 0.0, 1.8)
+        val speed = baseSpeed * distScale
 
-        val wander = sin(nowSec * 0.14) * 0.016
-        psi = wrapRad(psi + (curve + wander) * dt)
+        if (mode == 5 || mode == 6) {
+            val dir = if (mode == 5) 1.0 else -1.0
+            if (x * dir > 85.0) {
+                val diff = wrapRad(dir * 0.22 - psi)
+                psi = wrapRad(psi + AtmosphereMath.clamp(diff * 0.85, -0.085, 0.085) * dt)
+            } else {
+                psi = wrapRad(psi + sin(nowSec * 0.14) * 0.008 * dt)
+            }
+        } else {
+            val wander = sin(nowSec * 0.14) * 0.016
+            psi = wrapRad(psi + (curve + wander) * dt)
+        }
 
         val wdirRad = (90.0 - (windDir - camEff)) * PI / 180.0
         val sinP = sin(psi)
@@ -333,13 +356,21 @@ class ShipState(
     companion object {
         private var nearCycleIdx = 0
 
-        fun spawn(near: Boolean, fast: Boolean, shipId: ShipId = ShipId.VINGILOT_LARGE, wind: Double = 0.22): ShipState {
-            val mode = if (near) {
-                val idx = nearCycleIdx % 5
-                nearCycleIdx++
-                idx
-            } else {
-                Random.nextInt(5)
+        fun spawn(
+            near: Boolean,
+            fast: Boolean,
+            shipId: ShipId = ShipId.VINGILOT_LARGE,
+            wind: Double = 0.22,
+            forcedMode: Int? = null,
+        ): ShipState {
+            val mode = when {
+                forcedMode != null -> ((forcedMode % 7) + 7) % 7
+                near -> {
+                    val idx = nearCycleIdx % 7
+                    nearCycleIdx++
+                    idx
+                }
+                else -> Random.nextInt(7)
             }
             val x0: Double
             val z0: Double
@@ -348,7 +379,7 @@ class ShipState(
             val curveVal: Double
             when (mode) {
                 1 -> {
-                    // Horizontal pass along the horizon: Left -> Right
+                    // Mid horizon Left -> Right
                     val baseZ = if (near) 104.0 else 108.0 + Random.nextDouble() * 44.0
                     x0 = if (near) -44.0 else -(72.0 + Random.nextDouble() * 24.0)
                     xt = if (near) 68.0 else (76.0 + Random.nextDouble() * 24.0)
@@ -357,7 +388,7 @@ class ShipState(
                     curveVal = 0.004
                 }
                 2 -> {
-                    // Horizontal pass along the horizon: Right -> Left
+                    // Mid horizon Right -> Left
                     val baseZ = if (near) 104.0 else 108.0 + Random.nextDouble() * 44.0
                     x0 = if (near) 44.0 else (72.0 + Random.nextDouble() * 24.0)
                     xt = if (near) -68.0 else -(76.0 + Random.nextDouble() * 24.0)
@@ -366,25 +397,43 @@ class ShipState(
                     curveVal = -0.004
                 }
                 3 -> {
-                    // Receding diagonally away toward the distant horizon
+                    // Receding from foreground to maximally distant horizon point (~700m) and dissolving
                     val dir = if (Random.nextDouble() < 0.5) -1.0 else 1.0
-                    x0 = if (near) -22.0 else -dir * (24.0 + Random.nextDouble() * 20.0)
-                    z0 = if (near) 64.0 else 66.0 + Random.nextDouble() * 20.0
-                    xt = if (near) 62.0 else dir * (68.0 + Random.nextDouble() * 26.0)
-                    zt = if (near) 166.0 else 165.0 + Random.nextDouble() * 40.0
-                    curveVal = dir * 0.008
+                    x0 = if (near) -22.0 else -dir * (22.0 + Random.nextDouble() * 20.0)
+                    z0 = if (near) 64.0 else 64.0 + Random.nextDouble() * 22.0
+                    xt = if (near) 48.0 else dir * (40.0 + Random.nextDouble() * 50.0)
+                    zt = if (near) 560.0 else 520.0 + Random.nextDouble() * 100.0
+                    curveVal = if (near) 0.0014 else dir * 0.0014
                 }
                 4 -> {
-                    // Approaching from the distant horizon closer toward foreground
+                    // Emerging from maximally distant horizon point (~620m), growing from a tiny dot
                     val dir = if (Random.nextDouble() < 0.5) -1.0 else 1.0
-                    x0 = if (near) 48.0 else -dir * (66.0 + Random.nextDouble() * 24.0)
-                    z0 = if (near) 148.0 else 150.0 + Random.nextDouble() * 38.0
-                    xt = if (near) -24.0 else dir * (34.0 + Random.nextDouble() * 20.0)
-                    zt = if (near) 56.0 else 56.0 + Random.nextDouble() * 16.0
-                    curveVal = -dir * 0.008
+                    x0 = if (near) 42.0 else -dir * (36.0 + Random.nextDouble() * 44.0)
+                    z0 = if (near) 620.0 else 560.0 + Random.nextDouble() * 70.0
+                    xt = if (near) -26.0 else dir * (22.0 + Random.nextDouble() * 22.0)
+                    zt = if (near) 48.0 else 48.0 + Random.nextDouble() * 20.0
+                    curveVal = if (near) -0.0014 else -dir * 0.0014
+                }
+                5 -> {
+                    // Far horizon Left -> Right (~half lighthouse height, z~290m), behind lighthouse, then curls away
+                    val baseZ = if (near) 290.0 else 278.0 + Random.nextDouble() * 28.0
+                    x0 = if (near) -105.0 else -(155.0 + Random.nextDouble() * 40.0)
+                    xt = if (near) 135.0 else 155.0 + Random.nextDouble() * 40.0
+                    z0 = baseZ
+                    zt = baseZ + if (near) 0.0 else (Random.nextDouble() * 28.0 - 14.0)
+                    curveVal = 0.0
+                }
+                6 -> {
+                    // Far horizon Right -> Left (~half lighthouse height, z~290m), behind lighthouse, then curls away
+                    val baseZ = if (near) 290.0 else 278.0 + Random.nextDouble() * 28.0
+                    x0 = if (near) 105.0 else 155.0 + Random.nextDouble() * 40.0
+                    xt = if (near) -135.0 else -(155.0 + Random.nextDouble() * 40.0)
+                    z0 = baseZ
+                    zt = baseZ + if (near) 0.0 else (Random.nextDouble() * 28.0 - 14.0)
+                    curveVal = 0.0
                 }
                 else -> {
-                    // Classic diagonal sweep across view
+                    // Mode 0: Classic diagonal sweep in foreground
                     val dir = if (near) 1.0 else if (Random.nextDouble() < 0.5) -1.0 else 1.0
                     x0 = if (near) -18.0 else -dir * (48.0 + Random.nextDouble() * 26.0)
                     z0 = if (near) 86.0 else 92.0 + Random.nextDouble() * 54.0
@@ -397,11 +446,45 @@ class ShipState(
                 x = x0,
                 z = z0,
                 psi = atan2(xt - x0, zt - z0),
+                mode = mode,
                 shipId = shipId,
                 fast = fast,
                 oarDeploy = if (wind < 0.18) 1.0 else 0.0,
                 curve = curveVal,
             )
+        }
+
+        fun simulateRoute(mode: Int, wind: Double = 0.25, fast: Boolean = false): List<Pair<Double, Double>> {
+            val sim = spawn(near = true, fast = fast, shipId = ShipId.VINGILOT_LARGE, wind = wind, forcedMode = mode)
+            val pts = ArrayList<Pair<Double, Double>>(260)
+            pts.add(sim.x to sim.z)
+            val dt = 0.25
+            val windBlend = AtmosphereMath.clamp((wind - 0.08) / 0.14, 0.0, 1.0)
+            val sailSpeed = if (fast) 12.5 else 3.6
+            val rowSpeed = if (fast) 9.5 else 2.45
+            val baseSpeed = sailSpeed * windBlend + rowSpeed * (1.0 - windBlend) * (0.4 + 0.6 * sim.oarDeploy)
+            for (i in 0 until 1200) {
+                val distScale = 1.0 + AtmosphereMath.clamp((sim.z - 180.0) / 180.0, 0.0, 1.8)
+                val speed = baseSpeed * distScale
+                if (sim.mode == 5 || sim.mode == 6) {
+                    val dir = if (sim.mode == 5) 1.0 else -1.0
+                    if (sim.x * dir > 85.0) {
+                        val diff = wrapRad(dir * 0.22 - sim.psi)
+                        sim.psi = wrapRad(sim.psi + AtmosphereMath.clamp(diff * 0.85, -0.085, 0.085) * dt)
+                    } else {
+                        sim.psi = wrapRad(sim.psi + sin(sim.t * 0.14) * 0.008 * dt)
+                    }
+                } else {
+                    val wander = sin(sim.t * 0.14) * 0.016
+                    sim.psi = wrapRad(sim.psi + (sim.curve + wander) * dt)
+                }
+                sim.t += dt
+                sim.x += sin(sim.psi) * speed * dt
+                sim.z += cos(sim.psi) * speed * dt
+                pts.add(sim.x to sim.z)
+                if (sim.isCullNeeded(panoramaActive = false)) break
+            }
+            return pts
         }
     }
 }

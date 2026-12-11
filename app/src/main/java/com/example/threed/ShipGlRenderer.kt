@@ -27,6 +27,7 @@ class ShipGlRenderer(private val context: Context?) {
         val shipTex: Int = 0,
         val waterlineV: Float = 0.5f,
         val reflectAlpha: Float = 0f,
+        val behindLighthouse: Boolean = false,
     )
 
     private class GpuSubMesh(
@@ -202,7 +203,7 @@ class ShipGlRenderer(private val context: Context?) {
         var targetH = max(2, (height * quality.fboScale).roundToInt())
         val maxShipEdge = when (quality) {
             ShipQuality.LOW -> 800
-            ShipQuality.AUTO -> 1280
+            ShipQuality.AUTO -> if (max(width, height) >= 2000) 1024 else 1280
             ShipQuality.GOOD -> 1440
             ShipQuality.BEST -> 1800
         }
@@ -466,11 +467,15 @@ class ShipGlRenderer(private val context: Context?) {
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
 
         val calmReflect = (1.0f - wind.safeF() * 0.65f).coerceIn(0.28f, 0.85f) * (1.0f - fogAmtSafe * 0.72f)
+        val shipDist = kotlin.math.hypot(ship.x, ship.z).toFloat()
+        val farFade = 1.0f - ((shipDist - 460f) / 220f).coerceIn(0f, 1f)
+        val behindLh = ship.mode == 5 || ship.mode == 6 || ship.z > 235.0
         return RenderResult(
             hasShip = true,
             shipTex = shipTex,
             waterlineV = waterlineV,
-            reflectAlpha = calmReflect * 0.56f,
+            reflectAlpha = calmReflect * 0.56f * farFade,
+            behindLighthouse = behindLh,
         )
     }
 

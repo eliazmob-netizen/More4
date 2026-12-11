@@ -280,7 +280,8 @@ void main() {
         color = mix(color, color * color * (3.0 - 2.0 * color), 0.18);
     }
     color = vec3(safeComp(color.r), safeComp(color.g), safeComp(color.b));
-    gl_FragColor = vec4(color, 1.0);
+    float farFade = 1.0 - smoothstep(460.0, 680.0, dist);
+    gl_FragColor = vec4(color * farFade, farFade);
 }
 `;
 
@@ -289,6 +290,7 @@ export interface ShipRenderResult {
   shipTex: WebGLTexture | null;
   waterlineV: number;
   reflectAlpha: number;
+  behindLighthouse: boolean;
 }
 
 interface GpuSubMesh {
@@ -619,7 +621,7 @@ export class VingilotRenderer {
   }): ShipRenderResult {
     const gl = this.gl;
     if (!this.program || !this.shipFbo || !this.shipTex) {
-      return { hasShip: false, shipTex: null, waterlineV: 0.5, reflectAlpha: 0 };
+      return { hasShip: false, shipTex: null, waterlineV: 0.5, reflectAlpha: 0, behindLighthouse: false };
     }
 
     this.ensureTextures(opts.shipQuality);
@@ -627,12 +629,12 @@ export class VingilotRenderer {
 
     const { ship } = opts;
     if (!ship || !opts.shipOn || ship.z <= 14) {
-      return { hasShip: false, shipTex: this.shipTex, waterlineV: 0.5, reflectAlpha: 0 };
+      return { hasShip: false, shipTex: this.shipTex, waterlineV: 0.5, reflectAlpha: 0, behindLighthouse: false };
     }
 
     const gpuModel = this.models.get(ship.shipId);
     if (!gpuModel) {
-      return { hasShip: false, shipTex: this.shipTex, waterlineV: 0.5, reflectAlpha: 0 };
+      return { hasShip: false, shipTex: this.shipTex, waterlineV: 0.5, reflectAlpha: 0, behindLighthouse: false };
     }
 
     this.buildSeaVpMatrix(
@@ -817,12 +819,15 @@ export class VingilotRenderer {
     gl.disable(gl.DEPTH_TEST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-    const calmReflect = clamp(1.0 - opts.wind * 0.65, 0.28, 0.85) * (1.0 - opts.fog * 0.72);
+    const farFade = 1.0 - clamp((Math.hypot(ship.x, ship.z) - 460.0) / 220.0, 0.0, 1.0);
+    const calmReflect = clamp(1.0 - opts.wind * 0.65, 0.28, 0.85) * (1.0 - opts.fog * 0.72) * farFade;
+    const behindLighthouse = ship.mode === 5 || ship.mode === 6 || ship.z > 235;
     return {
       hasShip: true,
       shipTex: this.shipTex,
       waterlineV,
       reflectAlpha: calmReflect * 0.56,
+      behindLighthouse,
     };
   }
 

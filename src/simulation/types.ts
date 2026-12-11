@@ -245,6 +245,8 @@ export interface ShipState {
   x: number;
   z: number;
   psi: number;
+  mode: number;
+  age: number;
   shipId: ShipId;
   fast: boolean;
   bob: number;
@@ -257,4 +259,17 @@ export interface ShipState {
   splashes: OarSplash[];
   wakeT: number;
   splashCooldown: number;
+}
+
+export interface LiveShipSnapshot {
+  active: boolean;
+  x: number;
+  z: number;
+  psi: number;
+  mode: number;
+  age: number;
+  shipId: ShipId;
+  camEff: number;
+  behindLighthouse: boolean;
+  aspect: number;
 }

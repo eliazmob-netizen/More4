@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type MutableRefObject, useRef, useState } from 'react';
 import {
   BookOpen,
   CloudMoon,
@@ -29,6 +29,7 @@ import {
   type GyroMode,
   type LighthouseMode,
   type LighthouseStyle,
+  type LiveShipSnapshot,
   type QualityMode,
   type SeaState,
   type ShipQuality,
@@ -38,6 +39,7 @@ import {
   type WallpaperScrollMode,
   type WeatherPreset,
 } from '../simulation/types';
+import { HiddenTrajectoriesTab } from './HiddenTrajectoriesTab';
 import { LighthousePreviewThumb } from './LighthousePreviewThumb';
 import { ShipPreviewThumb } from './ShipPreviewThumb';
 
@@ -87,6 +89,7 @@ interface ControlsDrawerProps {
   onCityQueryChange: (q: string) => void;
   onSearchCity: () => void;
   onOpenShipsInspector3D?: () => void;
+  liveShipRef?: MutableRefObject<LiveShipSnapshot | null>;
 }
 
 function SliderRow({
@@ -161,8 +164,24 @@ export function ControlsDrawer({
   onCityQueryChange,
   onSearchCity,
   onOpenShipsInspector3D,
+  liveShipRef,
 }: ControlsDrawerProps) {
-  const [activeTab, setActiveTab] = useState<'sunset' | 'weather' | 'ships' | 'lighthouse' | 'scene'>('sunset');
+  const [activeTab, setActiveTab] = useState<'sunset' | 'weather' | 'ships' | 'lighthouse' | 'scene' | 'hidden'>('sunset');
+  const [hiddenUnlocked, setHiddenUnlocked] = useState(false);
+  const titleTapRef = useRef<{ count: number; lastMs: number }>({ count: 0, lastMs: 0 });
+
+  const handleHeaderTap = () => {
+    const now = Date.now();
+    if (now - titleTapRef.current.lastMs > 4000) {
+      titleTapRef.current.count = 0;
+    }
+    titleTapRef.current.lastMs = now;
+    titleTapRef.current.count += 1;
+    if (!hiddenUnlocked && titleTapRef.current.count >= 10) {
+      setHiddenUnlocked(true);
+      setActiveTab('hidden');
+    }
+  };
 
   const mainSectionClass =
     'space-y-2.5 rounded-2xl border border-sky-200/26 bg-[#0b1b32]/97 p-3.5 shadow-md';
@@ -244,7 +263,7 @@ export function ControlsDrawer({
       {isOpen && (
         <aside className="fixed right-4 bottom-4 z-20 flex max-h-[calc(100dvh-5rem)] w-[min(calc(100vw-2rem),440px)] md:w-[min(calc(100vw-2rem),660px)] flex-col overflow-hidden rounded-3xl border border-white/25 bg-[#050e1b]/97 shadow-2xl backdrop-blur-xl">
           <div className="flex items-center justify-between gap-2 border-b border-white/16 bg-[#0a182d] px-4 py-3">
-            <div className="min-w-0">
+            <div className="min-w-0 cursor-pointer select-none" onClick={handleHeaderTap}>
               <p className="truncate text-sm font-extrabold text-white">Ручная настройка сцены</p>
               <p className="font-mono-tabular truncate text-[11px] font-semibold text-slate-200/90">
                 Солнце {solarElDeg.toFixed(1)}° · {activePalette.label} · {formatHours(simHours)}
@@ -275,7 +294,7 @@ export function ControlsDrawer({
             </div>
           </div>
 
-          <div className="grid grid-cols-5 gap-1.5 border-b border-white/16 bg-[#081425] p-2">
+          <div className={`grid gap-1.5 border-b border-white/16 bg-[#081425] p-2 ${hiddenUnlocked ? 'grid-cols-6' : 'grid-cols-5'}`}>
             {(
               [
                 ['sunset', 'Закаты'],
@@ -283,13 +302,14 @@ export function ControlsDrawer({
                 ['ships', 'Корабли'],
                 ['lighthouse', 'Маяки'],
                 ['scene', 'Сцена'],
+                ...(hiddenUnlocked ? ([['hidden', 'Скрытое']] as const) : []),
               ] as const
             ).map(([id, label]) => (
               <button
                 key={id}
                 type="button"
                 onClick={() => setActiveTab(id)}
-                className={`rounded-xl py-2 text-xs font-extrabold transition whitespace-nowrap ${
+                className={`rounded-xl py-2 text-[11px] sm:text-xs font-extrabold transition whitespace-nowrap ${
                   activeTab === id
                     ? 'bg-amber-400 text-slate-950 shadow-sm'
                     : 'border border-white/14 bg-white/[0.08] text-slate-100 hover:bg-white/[0.15] hover:text-white'
@@ -1427,6 +1447,14 @@ export function ControlsDrawer({
                   </div>
                 </div>
               </div>
+            )}
+
+            {activeTab === 'hidden' && hiddenUnlocked && (
+              <HiddenTrajectoriesTab
+                seaState={seaState}
+                simHours={simHours}
+                liveShipRef={liveShipRef}
+              />
             )}
           </div>
         </aside>

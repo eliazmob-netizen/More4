@@ -275,7 +275,8 @@ void main() {
         color = mix(color, color * color * (3.0 - 2.0 * color), 0.18);
     }
     color = vec3(safeComp(color.r), safeComp(color.g), safeComp(color.b));
-    gl_FragColor = vec4(color, 1.0);
+    float farFade = 1.0 - smoothstep(460.0, 680.0, dist);
+    gl_FragColor = vec4(color * farFade, farFade);
 }
 """
 }

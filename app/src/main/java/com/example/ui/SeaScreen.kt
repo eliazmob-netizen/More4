@@ -567,6 +567,8 @@ fun SeaScreen(
                 onSelectMoonPathMode = viewModel::onSelectMoonPathMode,
                 onMoonWaterPosChanged = viewModel::onMoonWaterPosChanged,
                 onPreviewMoon = viewModel::onPreviewMoon,
+                liveShipProvider = { viewModel.renderer.liveShipSnapshot },
+                onUnlockHiddenMenu = viewModel::unlockHiddenMenu,
             )
         }
 

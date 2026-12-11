@@ -27,6 +27,7 @@ import type {
   CustomPresetSlot,
   FpsStats,
   GyroMode,
+  LiveShipSnapshot,
   PresetId,
   SeaState,
   SunsetMode,
@@ -308,6 +309,7 @@ export default function App() {
   }));
 
   const autoTimerRef = useRef<number | null>(null);
+  const liveShipRef = useRef<LiveShipSnapshot | null>(null);
 
   const stopAutoWeather = useCallback(() => {
     if (autoTimerRef.current !== null) {
@@ -1080,6 +1082,7 @@ export default function App() {
         exploreLook={exploreLook}
         timeRevision={timeRevision}
         spawnShipRequest={spawnShipRequest}
+        liveShipRef={liveShipRef}
         onReady={() => setIsSceneReady(true)}
         onDragLook={handleDragLook}
         onDoubleTapReset={handleDoubleTapReset}
@@ -1162,6 +1165,7 @@ export default function App() {
         isOpen={isControlsOpen}
         isFramingHomeCenter={isFramingHomeCenter}
         isExploring={isExploring}
+        liveShipRef={liveShipRef}
         onToggleOpen={() => {
           setIsControlsOpen((v) => !v);
           setIsFramingHomeCenter(false);

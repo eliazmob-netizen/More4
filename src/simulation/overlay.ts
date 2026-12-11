@@ -178,8 +178,14 @@ export function spawnShip(
   fast: boolean,
   shipId: ShipId = 'vingilot_large',
   wind = 0.22,
+  forcedMode?: number,
 ): ShipState {
-  const mode = near ? nearShipCycleIdx++ % 5 : Math.floor(Math.random() * 5);
+  const mode =
+    forcedMode !== undefined
+      ? ((forcedMode % 7) + 7) % 7
+      : near
+        ? nearShipCycleIdx++ % 7
+        : Math.floor(Math.random() * 7);
   let x0: number;
   let z0: number;
   let xt: number;
@@ -187,6 +193,7 @@ export function spawnShip(
   let curve: number;
 
   if (mode === 1) {
+    // Mid horizon Left -> Right
     const baseZ = near ? 104 : 108 + Math.random() * 44;
     x0 = near ? -44 : -(72 + Math.random() * 24);
     xt = near ? 68 : 76 + Math.random() * 24;
@@ -194,6 +201,7 @@ export function spawnShip(
     zt = baseZ + (Math.random() * 14 - 7);
     curve = 0.004;
   } else if (mode === 2) {
+    // Mid horizon Right -> Left
     const baseZ = near ? 104 : 108 + Math.random() * 44;
     x0 = near ? 44 : 72 + Math.random() * 24;
     xt = near ? -68 : -(76 + Math.random() * 24);
@@ -201,20 +209,39 @@ export function spawnShip(
     zt = baseZ + (Math.random() * 14 - 7);
     curve = -0.004;
   } else if (mode === 3) {
+    // Receding from foreground to maximally distant horizon point (~700m) and dissolving
     const dir = Math.random() < 0.5 ? -1 : 1;
-    x0 = near ? -22 : -dir * (24 + Math.random() * 20);
-    z0 = near ? 64 : 66 + Math.random() * 20;
-    xt = near ? 62 : dir * (68 + Math.random() * 26);
-    zt = near ? 166 : 165 + Math.random() * 40;
-    curve = dir * 0.008;
+    x0 = near ? -22 : -dir * (22 + Math.random() * 20);
+    z0 = near ? 64 : 64 + Math.random() * 22;
+    xt = near ? 48 : dir * (40 + Math.random() * 50);
+    zt = near ? 560 : 520 + Math.random() * 100;
+    curve = near ? 0.0014 : dir * 0.0014;
   } else if (mode === 4) {
+    // Emerging from maximally distant horizon point (~620m), growing from a tiny dot
     const dir = Math.random() < 0.5 ? -1 : 1;
-    x0 = near ? 48 : -dir * (66 + Math.random() * 24);
-    z0 = near ? 148 : 150 + Math.random() * 38;
-    xt = near ? -24 : dir * (34 + Math.random() * 20);
-    zt = near ? 56 : 56 + Math.random() * 16;
-    curve = -dir * 0.008;
+    x0 = near ? 42 : -dir * (36 + Math.random() * 44);
+    z0 = near ? 620 : 560 + Math.random() * 70;
+    xt = near ? -26 : dir * (22 + Math.random() * 22);
+    zt = near ? 48 : 48 + Math.random() * 20;
+    curve = near ? -0.0014 : -dir * 0.0014;
+  } else if (mode === 5) {
+    // Romantic far horizon Left -> Right (~half lighthouse height, z~290m), behind lighthouse, then curls away into point
+    const baseZ = near ? 290 : 278 + Math.random() * 28;
+    x0 = near ? -105 : -(155 + Math.random() * 40);
+    xt = near ? 135 : 155 + Math.random() * 40;
+    z0 = baseZ;
+    zt = baseZ + (near ? 0 : Math.random() * 28 - 14);
+    curve = 0;
+  } else if (mode === 6) {
+    // Romantic far horizon Right -> Left (~half lighthouse height, z~290m), behind lighthouse, then curls away into point
+    const baseZ = near ? 290 : 278 + Math.random() * 28;
+    x0 = near ? 105 : 155 + Math.random() * 40;
+    xt = near ? -135 : -(155 + Math.random() * 40);
+    z0 = baseZ;
+    zt = baseZ + (near ? 0 : Math.random() * 28 - 14);
+    curve = 0;
   } else {
+    // Mode 0: Classic diagonal sweep in foreground
     const dir = near ? 1 : Math.random() < 0.5 ? -1 : 1;
     x0 = near ? -18 : -dir * (48 + Math.random() * 26);
     z0 = near ? 86 : 92 + Math.random() * 54;
@@ -227,6 +254,8 @@ export function spawnShip(
     x: x0,
     z: z0,
     psi: Math.atan2(xt - x0, zt - z0),
+    mode,
+    age: 0,
     shipId,
     fast,
     bob: 0,
@@ -264,6 +293,48 @@ export function rotateShipWorld(s: ShipState, d: number): void {
   }
 }
 
+export function isShipCullNeeded(s: ShipState, panoramaActive: boolean): boolean {
+  const radialDist = Math.hypot(s.x, s.z);
+  if (panoramaActive) {
+    return radialDist < 12 || radialDist > 720;
+  }
+  const minEdgeX = s.mode === 5 || s.mode === 6 ? 145 : 84;
+  const maxOffscreenX = Math.max(minEdgeX, s.z * 0.72 + 28);
+  return s.z < 16 || s.z > 705 || Math.abs(s.x) > maxOffscreenX;
+}
+
+export function simulateShipRoute(mode: number, wind = 0.25, fast = false): { x: number; z: number }[] {
+  const sim = spawnShip(true, fast, 'vingilot_large', wind, mode);
+  const pts: { x: number; z: number }[] = [{ x: sim.x, z: sim.z }];
+  const dt = 0.25;
+  const windBlend = clamp((wind - 0.08) / 0.14, 0, 1);
+  const sailSpeed = fast ? 12.5 : 3.6;
+  const rowSpeed = fast ? 9.5 : 2.45;
+  const baseSpeed = sailSpeed * windBlend + rowSpeed * (1 - windBlend) * (0.4 + 0.6 * sim.oarDeploy);
+  for (let i = 0; i < 1200; i++) {
+    const distScale = 1 + clamp((sim.z - 180) / 180, 0, 1.8);
+    const speed = baseSpeed * distScale;
+    if (sim.mode === 5 || sim.mode === 6) {
+      const dir = sim.mode === 5 ? 1 : -1;
+      if (sim.x * dir > 85) {
+        const diff = wrapRad(dir * 0.22 - sim.psi);
+        sim.psi = wrapRad(sim.psi + clamp(diff * 0.85, -0.085, 0.085) * dt);
+      } else {
+        sim.psi = wrapRad(sim.psi + Math.sin(sim.age * 0.14) * 0.008 * dt);
+      }
+    } else {
+      const wander = Math.sin(sim.age * 0.14) * 0.016;
+      sim.psi = wrapRad(sim.psi + (sim.curve + wander) * dt);
+    }
+    sim.age += dt;
+    sim.x += Math.sin(sim.psi) * speed * dt;
+    sim.z += Math.cos(sim.psi) * speed * dt;
+    pts.push({ x: sim.x, z: sim.z });
+    if (isShipCullNeeded(sim, false)) break;
+  }
+  return pts;
+}
+
 export function stepShip(
   s: ShipState,
   dt: number,
@@ -272,6 +343,7 @@ export function stepShip(
   windDir = 48,
   camEff = 259,
 ): void {
+  s.age += dt;
   // Nautical rule: under light wind or calm (< 18%), deploy oars & row; under steady wind, unship & stow inboard.
   const calmWind = wind < 0.18;
   const targetDeploy = calmWind ? 1 : 0;
@@ -306,10 +378,22 @@ export function stepShip(
   const sailSpeed = s.fast ? 12.5 : 3.6;
   const rowSpeed = s.fast ? 9.5 : 2.45;
   const windBlend = clamp((wind - 0.08) / 0.14, 0, 1);
-  const speed = sailSpeed * windBlend + rowSpeed * (1 - windBlend) * (0.4 + 0.6 * s.oarDeploy);
+  const baseSpeed = sailSpeed * windBlend + rowSpeed * (1 - windBlend) * (0.4 + 0.6 * s.oarDeploy);
+  const distScale = 1 + clamp((s.z - 180) / 180, 0, 1.8);
+  const speed = baseSpeed * distScale;
 
-  const wander = Math.sin(nowSec * 0.14) * 0.016;
-  s.psi = wrapRad(s.psi + (s.curve + wander) * dt);
+  if (s.mode === 5 || s.mode === 6) {
+    const dir = s.mode === 5 ? 1 : -1;
+    if (s.x * dir > 85) {
+      const diff = wrapRad(dir * 0.22 - s.psi);
+      s.psi = wrapRad(s.psi + clamp(diff * 0.85, -0.085, 0.085) * dt);
+    } else {
+      s.psi = wrapRad(s.psi + Math.sin(nowSec * 0.14) * 0.008 * dt);
+    }
+  } else {
+    const wander = Math.sin(nowSec * 0.14) * 0.016;
+    s.psi = wrapRad(s.psi + (s.curve + wander) * dt);
+  }
 
   const wdirRad = ((90 - (windDir - camEff)) * Math.PI) / 180;
   const sinP = Math.sin(s.psi);
