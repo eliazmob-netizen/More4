@@ -202,20 +202,20 @@ class MeshBuilder(
             val r0 = rings[i]
             val r1 = rings[i + 1]
             for (s in 0 until sides) {
-                addQuad(r0[s], r0[s + 1], r1[s + 1], r1[s])
+                addQuad(r0[s], r1[s], r1[s + 1], r0[s + 1])
             }
         }
         if (capEnds && points.size >= 2) {
             val startT = (points[0] - points[1]).normalized()
             val cStart = addVertex(points.first(), startT, 0.5f, 0.5f)
             for (s in 0 until sides) {
-                addTriangle(cStart, rings[0][s + 1], rings[0][s])
+                addTriangle(cStart, rings[0][s], rings[0][s + 1])
             }
             val endT = (points.last() - points[points.lastIndex - 1]).normalized()
             val cEnd = addVertex(points.last(), endT, 0.5f, 0.5f)
             val lastRing = rings.last()
             for (s in 0 until sides) {
-                addTriangle(cEnd, lastRing[s], lastRing[s + 1])
+                addTriangle(cEnd, lastRing[s + 1], lastRing[s])
             }
         }
     }

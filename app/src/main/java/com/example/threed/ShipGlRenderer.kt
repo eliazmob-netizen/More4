@@ -539,7 +539,7 @@ class ShipGlRenderer(private val context: Context?) {
         val txOff = (-tiltX * 0.12).safeF()
         val tyOff = (0.10 - tiltY * 0.12 - tan(pit) * 1.15).safeF()
 
-        val near = 1.0f
+        val near = 3.5f
         val far = 2000.0f
         val depthA = (far + near) / (far - near)
         val depthB = (-2.0f * far * near) / (far - near)

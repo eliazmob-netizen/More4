@@ -575,7 +575,7 @@ export class VingilotRenderer {
     const txOff = -tiltX * 0.12;
     const tyOff = 0.10 - tiltY * 0.12 - Math.tan(pit) * 1.15;
 
-    const near = 1.0;
+    const near = 3.5;
     const far = 2000.0;
     const depthA = (far + near) / (far - near);
     const depthB = (-2.0 * far * near) / (far - near);

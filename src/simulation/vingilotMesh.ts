@@ -196,17 +196,17 @@ class MeshBuilder {
     }
     for (let i = 0; i < rings.length - 1; i++) {
       for (let s = 0; s < sides; s++) {
-        this.addQuad(rings[i][s], rings[i][s + 1], rings[i + 1][s + 1], rings[i + 1][s]);
+        this.addQuad(rings[i][s], rings[i + 1][s], rings[i + 1][s + 1], rings[i][s + 1]);
       }
     }
     if (capEnds && points.length >= 2) {
       const startT = vNorm(vSub(points[0], points[1]));
       const cStart = this.addVertex(points[0], startT, 0.5, 0.5);
-      for (let s = 0; s < sides; s++) this.addTriangle(cStart, rings[0][s + 1], rings[0][s]);
+      for (let s = 0; s < sides; s++) this.addTriangle(cStart, rings[0][s], rings[0][s + 1]);
       const endT = vNorm(vSub(points[points.length - 1], points[points.length - 2]));
       const cEnd = this.addVertex(points[points.length - 1], endT, 0.5, 0.5);
       const lastRing = rings[rings.length - 1];
-      for (let s = 0; s < sides; s++) this.addTriangle(cEnd, lastRing[s], lastRing[s + 1]);
+      for (let s = 0; s < sides; s++) this.addTriangle(cEnd, lastRing[s + 1], lastRing[s]);
     }
   }
 
@@ -252,17 +252,17 @@ class MeshBuilder {
     }
     for (let i = 0; i < rings.length - 1; i++) {
       for (let s = 0; s < sides; s++) {
-        this.addQuad(rings[i][s], rings[i][s + 1], rings[i + 1][s + 1], rings[i + 1][s]);
+        this.addQuad(rings[i][s], rings[i + 1][s], rings[i + 1][s + 1], rings[i][s + 1]);
       }
     }
     if (capEnds && points.length >= 2) {
       const startT = vNorm(vSub(points[0], points[1]));
       const cStart = this.addVertex(points[0], startT, (uMin + uMax) * 0.5, vMin);
-      for (let s = 0; s < sides; s++) this.addTriangle(cStart, rings[0][s + 1], rings[0][s]);
+      for (let s = 0; s < sides; s++) this.addTriangle(cStart, rings[0][s], rings[0][s + 1]);
       const endT = vNorm(vSub(points[points.length - 1], points[points.length - 2]));
       const cEnd = this.addVertex(points[points.length - 1], endT, (uMin + uMax) * 0.5, vMax);
       const lastRing = rings[rings.length - 1];
-      for (let s = 0; s < sides; s++) this.addTriangle(cEnd, lastRing[s], lastRing[s + 1]);
+      for (let s = 0; s < sides; s++) this.addTriangle(cEnd, lastRing[s + 1], lastRing[s]);
     }
   }
 
@@ -637,7 +637,7 @@ function buildEarendilHelmsman(seated: boolean, origin: Vec3, scale: number): Su
   };
   const mailRows = 10;
   const mailCols = 16;
-  chainmail.addGrid(mailCols + 1, mailRows + 1, true, (c, r) => {
+  chainmail.addGrid(mailCols + 1, mailRows + 1, false, (c, r) => {
     const v = r / mailRows;
     const ang = (c / mailCols) * Math.PI * 2;
     const y = seated ? 0.28 + v * (1.58 + yShift - 0.28) : 0.46 + v * 1.12;
@@ -652,7 +652,7 @@ function buildEarendilHelmsman(seated: boolean, origin: Vec3, scale: number): Su
   });
   const torsoRows = 10;
   const torsoCols = 18;
-  surcoat.addGrid(torsoCols + 1, torsoRows + 1, true, (c, r) => {
+  surcoat.addGrid(torsoCols + 1, torsoRows + 1, false, (c, r) => {
     const v = r / torsoRows;
     const ang = (c / torsoCols - 0.5) * Math.PI * 2;
     const y = 1.02 + yShift + v * 0.61;
@@ -668,7 +668,7 @@ function buildEarendilHelmsman(seated: boolean, origin: Vec3, scale: number): Su
   });
   const skirtRows = 8;
   const skirtCols = 16;
-  surcoat.addGrid(skirtCols + 1, skirtRows + 1, true, (c, r) => {
+  surcoat.addGrid(skirtCols + 1, skirtRows + 1, false, (c, r) => {
     const v = r / skirtRows;
     const frac = c / skirtCols;
     const splitHalf = (1 - v) * 0.28;
@@ -892,7 +892,7 @@ export function buildVingilotLarge(): VingilotModel {
   const stations = 34;
   const profileSteps = 11;
   for (const side of [-1, 1]) {
-    woodHull.addGrid(stations, profileSteps, side < 0, (c, r) => {
+    woodHull.addGrid(stations, profileSteps, side > 0, (c, r) => {
       const t = c / (stations - 1);
       const [z, halfBeam, keelY, sheerY, deckY] = hullStation(t);
       let p: Vec3;
@@ -1301,7 +1301,7 @@ export function buildVingilotMini(): VingilotModel {
   const silmaril = new MeshBuilder('mini_silmaril', MaterialType.SILMARIL_GEM);
 
   for (const side of [-1, 1]) {
-    woodHull.addGrid(28, 11, side < 0, (c, r) => {
+    woodHull.addGrid(28, 11, side > 0, (c, r) => {
       const t = c / 27;
       const [z, halfBeam, keelY, sheerY, deckY] = hullStation(t);
       let p: Vec3;

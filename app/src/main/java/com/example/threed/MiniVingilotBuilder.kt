@@ -89,7 +89,7 @@ object MiniVingilotBuilder {
         val stations = 30
         val profileSteps = 11
         for (side in intArrayOf(-1, 1)) {
-            hull.addGrid(cols = stations, rows = profileSteps, flipWinding = side < 0) { c, r ->
+            hull.addGrid(cols = stations, rows = profileSteps, flipWinding = side > 0) { c, r ->
                 val t = c.toFloat() / (stations - 1)
                 val (z, halfBeam, keelY, sheerY, deckY) = hullStation(t)
                 val p: Vec3

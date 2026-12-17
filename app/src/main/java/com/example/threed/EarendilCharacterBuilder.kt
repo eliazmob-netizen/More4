@@ -168,7 +168,7 @@ object EarendilCharacterBuilder {
     ) {
         val mailRows = 14
         val mailCols = 22
-        chainmail.addGrid(cols = mailCols + 1, rows = mailRows + 1, flipWinding = true) { c, r ->
+        chainmail.addGrid(cols = mailCols + 1, rows = mailRows + 1, flipWinding = false) { c, r ->
             val v = r.toFloat() / mailRows
             val ang = (c.toFloat() / mailCols) * (PI.toFloat() * 2f)
             val y = if (seated) (0.28f + v * (1.58f + yShift - 0.28f)) else (0.46f + v * 1.12f)
@@ -181,7 +181,7 @@ object EarendilCharacterBuilder {
 
         val torsoRows = 12
         val torsoCols = 24
-        surcoat.addGrid(cols = torsoCols + 1, rows = torsoRows + 1, flipWinding = true) { c, r ->
+        surcoat.addGrid(cols = torsoCols + 1, rows = torsoRows + 1, flipWinding = false) { c, r ->
             val v = r.toFloat() / torsoRows
             val uFrac = c.toFloat() / torsoCols
             val ang = (uFrac - 0.5f) * (PI.toFloat() * 2f)
@@ -196,7 +196,7 @@ object EarendilCharacterBuilder {
 
         val skirtRows = 10
         val skirtCols = 22
-        surcoat.addGrid(cols = skirtCols + 1, rows = skirtRows + 1, flipWinding = true) { c, r ->
+        surcoat.addGrid(cols = skirtCols + 1, rows = skirtRows + 1, flipWinding = false) { c, r ->
             val v = r.toFloat() / skirtRows
             val frac = c.toFloat() / skirtCols
             val splitHalf = (1f - v) * 0.28f
@@ -535,17 +535,17 @@ object EarendilCharacterBuilder {
         }
         for (i in 0 until rings.size - 1) {
             for (s in 0 until sides) {
-                builder.addQuad(rings[i][s], rings[i][s + 1], rings[i + 1][s + 1], rings[i + 1][s])
+                builder.addQuad(rings[i][s], rings[i + 1][s], rings[i + 1][s + 1], rings[i][s + 1])
             }
         }
         if (capEnds && points.size >= 2) {
             val startT = (points[0] - points[1]).normalized()
             val cStart = builder.addVertex(points.first(), startT, (uMin + uMax) * 0.5f, vMin)
-            for (s in 0 until sides) builder.addTriangle(cStart, rings[0][s + 1], rings[0][s])
+            for (s in 0 until sides) builder.addTriangle(cStart, rings[0][s], rings[0][s + 1])
             val endT = (points.last() - points[points.lastIndex - 1]).normalized()
             val cEnd = builder.addVertex(points.last(), endT, (uMin + uMax) * 0.5f, vMax)
             val lastRing = rings.last()
-            for (s in 0 until sides) builder.addTriangle(cEnd, lastRing[s], lastRing[s + 1])
+            for (s in 0 until sides) builder.addTriangle(cEnd, lastRing[s + 1], lastRing[s])
         }
     }
 }

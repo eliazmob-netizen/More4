@@ -798,13 +798,22 @@ vec4 objects(vec3 rd, out vec3 glow) {
       tc = mix(vec3(0.09, 0.09, 0.12) * (0.65 + 0.6 * stonN), vec3(0.64, 0.34, 0.14), clamp(bandCu, 0.0, 1.0)) * tLit;
     } else if (abs(S - 8.0) < 0.2) {
       tc = lhAshlar(vec2(nx * 0.65, ti), 17.0, vec3(0.28, 0.26, 0.23), vec3(0.56, 0.52, 0.45), 18.0, tpa) * tLit;
-      float mossBase = (1.0 - smoothstep(0.0, 0.18, ti)) * smoothstep(0.45, 0.78, aaVal(noise(vec2(lu * 280.0, ly * 360.0)), 320.0, lpa));
-      tc = mix(tc, vec3(0.12, 0.20, 0.08) * tLit, mossBase * 0.65);
+      float plinthT = 1.0 - smoothstep(0.09, 0.14, ti);
+      tc = mix(tc, tc * 0.76, plinthT * 0.65);
+      float corniceT = max(lhBand(ti, 0.44, 0.465, tpa), lhBand(ti, 0.72, 0.745, tpa));
+      tc = mix(tc, vec3(0.58, 0.54, 0.47) * tLit, corniceT * 0.65);
+      float mossBase = (1.0 - smoothstep(0.0, 0.20, ti)) * smoothstep(0.42, 0.76, aaVal(noise(vec2(lu * 280.0, ly * 360.0)), 320.0, lpa));
+      tc = mix(tc, vec3(0.11, 0.21, 0.08) * tLit, mossBase * 0.70);
+      float belfryArch = lhGothic(vec2(ut, ly - (baseY + hTower * 0.78)), 0.0024, 0.0046, 0.0028, lpa);
+      float belfryLouver = lhBars(ly, 2600.0, 0.35, lpa, false);
+      tc = mix(tc, mix(vec3(0.09, 0.08, 0.07), vec3(0.20, 0.17, 0.14), belfryLouver) * tLit, belfryArch);
+      float towDoor = lhGothic(vec2(ut, ly - (baseY + 0.0005)), 0.0026, 0.0042, 0.0028, lpa);
+      tc = mix(tc, vec3(0.13, 0.09, 0.06) * tLit, towDoor);
     } else {
       float course = 0.94 + 0.06 * sin(ti * 110.0) * aaFade(110.0 / hTower * 0.16, lpa);
       tc = mix(vec3(0.87, 0.86, 0.82), vec3(0.96, 0.95, 0.92), stonN) * course * tLit;
     }
-    float twW = smoothstep(-lpa, lpa, 0.0012 - abs(ut)) * (lhBand(ti, 0.32, 0.40, tpa) + lhBand(ti, 0.60, 0.68, tpa));
+    float twW = smoothstep(-lpa, lpa, 0.0012 - abs(ut)) * (lhBand(ti, 0.32, 0.40, tpa) + (abs(S - 8.0) < 0.2 ? 0.0 : lhBand(ti, 0.60, 0.68, tpa)));
     vec3 twCol = mix(vec3(0.10, 0.12, 0.15) * tLit, vec3(1.0, 0.76, 0.34) * (1.0 + duskWin * 2.5), duskWin);
     tc = mix(tc, twCol, clamp(twW, 0.0, 1.0));
     col = mix(col, tc, inT);
@@ -943,39 +952,177 @@ vec4 objects(vec3 rd, out vec3 glow) {
       col = mix(col, w10Stone, inWall10);
       al = max(al, inWall10);
     } else if (abs(S - 8.0) < 0.2) {
-      vec3 sunS17 = ambCol + sunTint * 0.54;
-      vec3 shdS17 = ambCol + sunTint * 0.34;
-      vec3 stained = mix(vec3(0.14, 0.12, 0.11) * shdS17, vec3(1.0, 0.72, 0.24) * (1.25 + duskWin * 3.0), duskWin);
+      vec3 sunS17 = ambCol + sunTint * 0.56;
+      vec3 shdS17 = ambCol + sunTint * 0.33;
+      vec3 trimStone = vec3(0.56, 0.52, 0.45);
+      vec3 mossTone = vec3(0.11, 0.22, 0.08);
+      vec3 stainedJewel = mix(vec3(0.14, 0.20, 0.30), vec3(0.32, 0.14, 0.12), aaVal(noise(vec2(lu * 640.0, ly * 720.0)), 680.0, lpa));
+      vec3 stainedDay = mix(stainedJewel, vec3(0.18, 0.22, 0.24), 0.35) * shdS17;
+      vec3 stainedGlow = mix(vec3(1.0, 0.72, 0.24), vec3(0.96, 0.48, 0.18), aaVal(noise(vec2(lu * 520.0, ly * 580.0)), 550.0, lpa)) * (1.30 + duskWin * 3.1);
+      vec3 stained = mix(stainedDay, stainedGlow, duskWin);
 
-      float naveWall = lhRect(vec2(lu, ly), vec2(-0.009, 0.011), vec2(0.014, 0.0265), lpa);
-      vec3 nwCol = lhAshlar(vec2(lu, ly), 17.1, vec3(0.26, 0.25, 0.22), vec3(0.46, 0.43, 0.38), 320.0, lpa) * sunS17;
-      nwCol = mix(nwCol, stained, lhGothic(vec2(lu - 0.003, ly - 0.0155), 0.0017, 0.0042, 0.0026, lpa));
+      // Weathered leaning Celtic gravestones & churchyard dry-stone wall along grassy cliff
+      for (int kg = 0; kg < 4; kg++) {
+        float gsX = kg == 0 ? -0.0345 : (kg == 1 ? 0.0428 : (kg == 2 ? 0.0535 : 0.0608));
+        float gsTilt = kg == 0 ? 0.08 : (kg == 1 ? -0.07 : (kg == 2 ? 0.09 : -0.05));
+        float gsW = kg == 2 ? 0.0014 : 0.0012;
+        float gsH = kg == 2 ? 0.0066 : 0.0054;
+        float gdx = (lu - gsX) - (ly - islTop) * gsTilt;
+        float gdy = ly - (islTop + 0.0012);
+        float inStone = smoothstep(-lpa, lpa, gsW - abs(gdx)) * lhBand(gdy, 0.0, gsH, lpa);
+        float celticRing = smoothstep(-lpa, lpa, 0.0016 - length(vec2(gdx, gdy - (gsH - 0.0012)))) * ((kg == 0 || kg == 2) ? 1.0 : 0.0);
+        float gsMask = max(inStone, celticRing);
+        vec3 gsCol = mix(vec3(0.30, 0.29, 0.26), vec3(0.46, 0.44, 0.39), aaVal(noise(vec2(lu * 420.0, ly * 420.0)), 420.0, lpa)) * shdS17;
+        gsCol = mix(gsCol, mossTone * shdS17, smoothstep(0.45, 0.75, aaVal(noise(vec2(lu * 360.0 + float(kg), ly * 360.0)), 360.0, lpa)) * 0.45);
+        col = mix(col, gsCol, gsMask);
+        al = max(al, gsMask);
+      }
+      float wallMaskR = lhBand(lu, 0.0402, 0.0665, lpa) * (1.0 - lhBand(lu, 0.0462, 0.0498, lpa)) * lhBand(ly, islTop - 0.0020, islTop + 0.0034, lpa);
+      float wallMaskL = lhBand(lu, -0.0465, -0.0245, lpa) * lhBand(ly, islTop - 0.0020, islTop + 0.0032, lpa);
+      float wallPiers = max(lhBand(lu, 0.0450, 0.0466, lpa), lhBand(lu, 0.0494, 0.0510, lpa)) * lhBand(ly, islTop - 0.0020, islTop + 0.0052, lpa);
+      float wallAll = max(max(wallMaskR, wallMaskL), wallPiers);
+      vec3 wallCol17 = lhAshlar(vec2(lu, ly), 17.4, vec3(0.24, 0.23, 0.21), vec3(0.45, 0.42, 0.37), 360.0, lpa) * shdS17;
+      float coping = smoothstep(-lpa, lpa, ly - (islTop + 0.0024));
+      wallCol17 = mix(wallCol17, trimStone * shdS17, coping * 0.55);
+      wallCol17 = mix(wallCol17, mossTone * shdS17, (1.0 - smoothstep(islTop - 0.0010, islTop + 0.0015, ly)) * 0.55);
+      col = mix(col, wallCol17, wallAll);
+      al = max(al, wallAll);
+
+      // Nave ashlar wall with plinth, moss weathering, corbel table & Gothic mullioned window
+      float naveWall = lhRect(vec2(lu, ly), vec2(-0.0102, 0.0105), vec2(0.0145, 0.0268), lpa);
+      vec3 nwCol = lhAshlar(vec2(lu, ly), 17.1, vec3(0.26, 0.25, 0.22), vec3(0.48, 0.44, 0.39), 320.0, lpa) * sunS17;
+      float nwPlinth = 1.0 - smoothstep(0.0132, 0.0148, ly);
+      nwCol = mix(nwCol, nwCol * 0.72, nwPlinth * 0.65);
+      float nwMoss = nwPlinth * smoothstep(0.40, 0.75, aaVal(noise(vec2(lu * 340.0, ly * 380.0)), 360.0, lpa));
+      nwCol = mix(nwCol, mossTone * sunS17, nwMoss * 0.65);
+      float nwEaveShd = smoothstep(0.0246, 0.0266, ly);
+      float corbels = lhBand(ly, 0.0247, 0.0261, lpa) * lhBars(lu, 1850.0, 0.30, lpa, false);
+      nwCol *= mix(1.0, 0.68, nwEaveShd * 0.75);
+      nwCol = mix(nwCol, trimStone * sunS17 * 0.85, corbels * 0.55);
+      float nwHood = lhGothic(vec2(lu + 0.0046, ly - 0.0156), 0.0024, 0.0046, 0.0031, lpa);
+      float nwInner = lhGothic(vec2(lu + 0.0046, ly - 0.0158), 0.0018, 0.0043, 0.0027, lpa);
+      float nwSill = lhRect(vec2(lu, ly), vec2(-0.0072, 0.0149), vec2(-0.0020, 0.0158), lpa);
+      float nwMul = max(smoothstep(-lpa, lpa, 0.00028 - abs(lu + 0.0046)), max(lhBars(lu, 2300.0, 0.84, lpa, false), lhBars(ly, 1600.0, 0.84, lpa, false))) * nwInner;
+      nwCol = mix(nwCol, vec3(0.18, 0.16, 0.14) * sunS17, clamp(nwHood - nwInner, 0.0, 1.0));
+      nwCol = mix(nwCol, trimStone * sunS17, nwSill);
+      nwCol = mix(nwCol, mix(stained, vec3(0.12, 0.11, 0.10) * sunS17, nwMul * 0.88), nwInner);
       col = mix(col, nwCol, naveWall);
       al = max(al, naveWall);
 
-      float roofSlopeTop = 0.0245 + clamp((lu + 0.010) / 0.0365, 0.0, 1.0) * 0.0245;
-      float inRoof17 = lhBand(lu, -0.0105, 0.0265, lpa) * lhBand(ly, 0.0242, roofSlopeTop, lpa);
-      col = mix(col, lhShingles(vec2(lu, ly), vec3(0.11, 0.12, 0.14), vec3(0.24, 0.25, 0.28), 440.0, lpa) * sunS17, inRoof17);
+      // Stepped stone buttresses along nave
+      float nwButL = max(lhRect(vec2(lu, ly), vec2(-0.0108, 0.0105), vec2(-0.0080, 0.0175), lpa), lhRect(vec2(lu, ly), vec2(-0.0104, 0.0175), vec2(-0.0084, 0.0256), lpa));
+      float nwButM = max(lhRect(vec2(lu, ly), vec2(-0.0012, 0.0105), vec2(0.0016, 0.0172), lpa), lhRect(vec2(lu, ly), vec2(-0.0008, 0.0172), vec2(0.0012, 0.0250), lpa));
+      float nwBut = max(nwButL, nwButM);
+      vec3 butCol17 = lhAshlar(vec2(lu, ly), 17.3, vec3(0.28, 0.26, 0.23), vec3(0.52, 0.48, 0.42), 340.0, lpa) * sunS17;
+      float butCap = max(lhBand(ly, 0.0170, 0.0178, lpa), lhBand(ly, 0.0246, 0.0258, lpa));
+      butCol17 = mix(butCol17, trimStone * sunS17 * 1.05, butCap * 0.65);
+      col = mix(col, butCol17, nwBut);
+      al = max(al, nwBut);
+
+      // Gabled stone entrance porch on nave front with recessed pointed arch, oak door & porch lantern
+      float px17 = lu - 0.0072;
+      float pTop17 = 0.0188 + 0.0056 * max(0.0, 1.0 - abs(px17) / 0.0054);
+      float inPorch17 = smoothstep(-lpa, lpa, 0.0050 - abs(px17)) * lhBand(ly, 0.0105, pTop17, lpa);
+      vec3 porchCol = lhAshlar(vec2(lu, ly), 17.5, vec3(0.26, 0.25, 0.22), vec3(0.50, 0.46, 0.40), 340.0, lpa) * sunS17;
+      porchCol = mix(porchCol, porchCol * 0.72, (1.0 - smoothstep(0.0128, 0.0142, ly)) * 0.55);
+      float archOuter = lhGothic(vec2(px17, ly - 0.0108), 0.0029, 0.0038, 0.0029, lpa);
+      float archDoor = lhGothic(vec2(px17, ly - 0.0108), 0.0021, 0.0035, 0.0023, lpa);
+      float plankGap = lhBars(px17, 2800.0, 0.82, lpa, false);
+      float ironStrap = max(lhBand(ly, 0.0122, 0.0127, lpa), lhBand(ly, 0.0146, 0.0151, lpa)) * smoothstep(-lpa, lpa, 0.0014 - px17);
+      vec3 oakDoor = mix(vec3(0.18, 0.11, 0.06), vec3(0.11, 0.07, 0.04), plankGap * 0.65) * sunS17;
+      oakDoor = mix(oakDoor, vec3(0.07, 0.07, 0.08) * sunS17, ironStrap * 0.85);
+      porchCol = mix(porchCol, trimStone * sunS17 * 0.88, clamp(archOuter - archDoor, 0.0, 1.0));
+      porchCol = mix(porchCol, oakDoor, archDoor);
+      float porchLan = lhBox(vec2(px17, ly - 0.0168), vec2(0.00055, 0.00075), lpa);
+      vec3 pLanCol = mix(vec3(0.20, 0.18, 0.14) * sunS17, vec3(1.0, 0.80, 0.36) * (1.6 + duskWin * 3.2), duskWin);
+      porchCol = mix(porchCol, pLanCol, porchLan);
+      col = mix(col, porchCol, inPorch17);
+      al = max(al, inPorch17);
+      float pBarge = smoothstep(-lpa, lpa, 0.0009 - abs(ly - (0.0188 + 0.0056 * max(0.0, 1.0 - abs(px17) / 0.0056)))) * smoothstep(-lpa, lpa, 0.0057 - abs(px17));
+      float pFinial = lhRect(vec2(px17, ly), vec2(-0.00035, 0.0242), vec2(0.00035, 0.0266), lpa);
+      col = mix(col, vec3(0.22, 0.20, 0.18) * sunS17, max(pBarge, pFinial));
+      al = max(al, max(pBarge, pFinial));
+
+      // Sanctus stone bell-cote turret rising on roof ridge
+      float bcX = lu - 0.0055;
+      float bcTop = 0.0398 + 0.0040 * max(0.0, 1.0 - abs(bcX) / 0.0036);
+      float inBellCote = smoothstep(-lpa, lpa, 0.0033 - abs(bcX)) * lhBand(ly, 0.0305, bcTop, lpa);
+      vec3 bcCol = lhAshlar(vec2(lu, ly), 17.6, vec3(0.28, 0.26, 0.23), vec3(0.50, 0.46, 0.40), 360.0, lpa) * sunS17;
+      float bcHole = lhGothic(vec2(bcX, ly - 0.0335), 0.0014, 0.0028, 0.0016, lpa);
+      float bellShape = smoothstep(-lpa, lpa, 0.0010 - abs(bcX)) * lhBand(ly, 0.0342, 0.0365, lpa);
+      bcCol = mix(bcCol, mix(vec3(0.06, 0.07, 0.08) * shdS17, vec3(0.32, 0.24, 0.12) * sunS17, bellShape), bcHole);
+      float bcCross = max(lhRect(vec2(bcX, ly), vec2(-0.00035, 0.0436), vec2(0.00035, 0.0470), lpa), lhRect(vec2(bcX, ly), vec2(-0.0012, 0.0452), vec2(0.0012, 0.0459), lpa));
+      col = mix(col, bcCol, inBellCote);
+      col = mix(col, vec3(0.24, 0.22, 0.19) * sunS17, bcCross);
+      al = max(al, max(inBellCote, bcCross));
+
+      // Weathered mossy slate nave roof with eave shadow and lead ridge flashing
+      float roofSlopeTop = 0.0245 + clamp((lu + 0.011) / 0.0375, 0.0, 1.0) * 0.0248;
+      float inRoof17 = lhBand(lu, -0.0112, 0.0265, lpa) * lhBand(ly, 0.0242, roofSlopeTop, lpa);
+      vec3 roof17Col = lhShingles(vec2(lu, ly), vec3(0.11, 0.12, 0.14), vec3(0.25, 0.26, 0.30), 440.0, lpa) * sunS17;
+      float roofMoss = smoothstep(0.46, 0.78, aaVal(noise(vec2(lu * 310.0, ly * 350.0)), 330.0, lpa));
+      roof17Col = mix(roof17Col, mossTone * sunS17 * 0.85, roofMoss * 0.42);
+      roof17Col *= mix(0.72, 1.0, smoothstep(0.0242, 0.0260, ly));
+      float ridgeLead = smoothstep(-lpa, lpa, ly - (roofSlopeTop - 0.0013));
+      roof17Col = mix(roof17Col, vec3(0.28, 0.30, 0.33) * sunS17, ridgeLead * 0.65);
+      col = mix(col, roof17Col, inRoof17);
       al = max(al, inRoof17);
 
+      // East gable facade with corner quoins, plinth, triple lancet windows & Gothic rose window
       float gx17 = lu - 0.0265;
-      float gTop17 = 0.0325 + 0.0165 * max(0.0, 1.0 - abs(gx17) / 0.0145);
-      float inGable17 = smoothstep(-lpa, lpa, 0.0135 - abs(gx17)) * lhBand(ly, 0.011, gTop17, lpa);
-      vec3 gCol17 = lhAshlar(vec2(lu, ly), 17.2, vec3(0.24, 0.23, 0.20), vec3(0.48, 0.44, 0.39), 340.0, lpa) * shdS17;
-      gCol17 = mix(gCol17, gCol17 * 0.72, max(smoothstep(-lpa, lpa, abs(gx17) - 0.0111) * 0.45, (1.0 - smoothstep(0.0135, 0.0155, ly)) * 0.55));
-      gCol17 *= (1.0 - 0.36 * smoothstep(gTop17 - 0.0024, gTop17 - 0.0004, ly));
-      float lancetsAll = clamp(max(
-        max(lhGothic(vec2(gx17 + 0.0052, ly - 0.0165), 0.0018, 0.0052, 0.0032, lpa), lhGothic(vec2(gx17, ly - 0.0160), 0.0022, 0.0068, 0.0040, lpa)),
-        max(lhGothic(vec2(gx17 - 0.0052, ly - 0.0165), 0.0018, 0.0052, 0.0032, lpa), lhGothic(vec2(gx17, ly - 0.0355), 0.0014, 0.0020, 0.0028, lpa))
+      float gTop17 = 0.0325 + 0.0168 * max(0.0, 1.0 - abs(gx17) / 0.0146);
+      float inGable17 = smoothstep(-lpa, lpa, 0.0138 - abs(gx17)) * lhBand(ly, 0.0105, gTop17, lpa);
+      vec3 gCol17 = lhAshlar(vec2(lu, ly), 17.2, vec3(0.24, 0.23, 0.20), vec3(0.49, 0.45, 0.40), 340.0, lpa) * shdS17;
+      float quoinRow = floor(ly * 320.0);
+      float quoinBand = step(0.0108 + 0.0010 * mod(quoinRow, 2.0), abs(gx17));
+      gCol17 = mix(gCol17, trimStone * shdS17 * 0.92, quoinBand * 0.45);
+      gCol17 = mix(gCol17, gCol17 * 0.68, (1.0 - smoothstep(0.0128, 0.0148, ly)) * 0.60);
+      float gMoss = (1.0 - smoothstep(0.0115, 0.0165, ly)) * smoothstep(0.42, 0.74, aaVal(noise(vec2(lu * 320.0, ly * 380.0)), 350.0, lpa));
+      gCol17 = mix(gCol17, mossTone * shdS17, gMoss * 0.65);
+      gCol17 *= (1.0 - 0.38 * smoothstep(gTop17 - 0.0026, gTop17 - 0.0004, ly));
+
+      float lancetSill = lhRect(vec2(gx17, ly), vec2(-0.0080, 0.0151), vec2(0.0080, 0.0161), lpa);
+      float lancetHood = clamp(max(
+        max(lhGothic(vec2(gx17 + 0.0052, ly - 0.0162), 0.0023, 0.0054, 0.0035, lpa), lhGothic(vec2(gx17, ly - 0.0158), 0.0028, 0.0070, 0.0044, lpa)),
+        lhGothic(vec2(gx17 - 0.0052, ly - 0.0162), 0.0023, 0.0054, 0.0035, lpa)
       ), 0.0, 1.0);
+      float lancetsAll = clamp(max(
+        max(lhGothic(vec2(gx17 + 0.0052, ly - 0.0164), 0.0017, 0.0051, 0.0031, lpa), lhGothic(vec2(gx17, ly - 0.0160), 0.0021, 0.0067, 0.0039, lpa)),
+        lhGothic(vec2(gx17 - 0.0052, ly - 0.0164), 0.0017, 0.0051, 0.0031, lpa)
+      ), 0.0, 1.0);
+      vec2 roseP = vec2(gx17, ly - 0.0368);
+      float roseDist = length(roseP);
+      float roseRim = smoothstep(-lpa, lpa, 0.0039 - roseDist);
+      float roseGlass = smoothstep(-lpa, lpa, 0.0029 - roseDist);
+      float roseAngle = safeAtan(roseP.y, roseP.x);
+      float roseSpoke = smoothstep(-lpa, lpa, 0.00028 - abs(sin(roseAngle * 3.0)) * max(roseDist, 0.0004)) * roseGlass;
+      float roseHub = smoothstep(-lpa, lpa, 0.00085 - roseDist);
       float leadBars = max(lhBars(gx17, 2400.0, 0.84, lpa, false), lhBars(ly, 1600.0, 0.84, lpa, false)) * lancetsAll;
+      gCol17 = mix(gCol17, vec3(0.16, 0.14, 0.12) * shdS17, clamp(max(lancetHood - lancetsAll, roseRim - roseGlass), 0.0, 1.0));
+      gCol17 = mix(gCol17, trimStone * shdS17, lancetSill);
       gCol17 = mix(gCol17, mix(stained, vec3(0.09, 0.09, 0.10) * shdS17, leadBars * 0.85), lancetsAll);
+      gCol17 = mix(gCol17, mix(stained, trimStone * shdS17 * 0.85, max(roseSpoke, roseHub)), roseGlass);
       col = mix(col, gCol17, inGable17);
       al = max(al, inGable17);
 
-      float barge17 = smoothstep(-lpa, lpa, 0.0013 - abs(ly - (0.0325 + 0.0165 * max(0.0, 1.0 - abs(gx17) / 0.0147)))) * smoothstep(-lpa, lpa, 0.0149 - abs(gx17));
-      float cr17 = max(lhRect(vec2(gx17, ly), vec2(-0.0007, 0.049), vec2(0.0007, 0.0565), lpa), lhRect(vec2(gx17, ly), vec2(-0.0024, 0.0528), vec2(0.0024, 0.0540), lpa));
-      col = mix(col, vec3(0.20, 0.18, 0.16) * shdS17, max(barge17, cr17));
+      // Flanking stepped gable corner buttresses
+      float gButL = max(lhRect(vec2(gx17, ly), vec2(-0.0154, 0.0105), vec2(-0.0118, 0.0205), lpa), lhRect(vec2(gx17, ly), vec2(-0.0148, 0.0205), vec2(-0.0122, 0.0332), lpa));
+      float gButR = max(lhRect(vec2(gx17, ly), vec2(0.0118, 0.0105), vec2(0.0154, 0.0205), lpa), lhRect(vec2(gx17, ly), vec2(0.0122, 0.0205), vec2(0.0148, 0.0332), lpa));
+      float gButAll = max(gButL, gButR);
+      vec3 gButCol = lhAshlar(vec2(lu, ly), 17.7, vec3(0.24, 0.23, 0.20), vec3(0.48, 0.45, 0.39), 340.0, lpa) * shdS17;
+      gButCol = mix(gButCol, trimStone * shdS17 * 1.05, max(lhBand(ly, 0.0200, 0.0210, lpa), lhBand(ly, 0.0322, 0.0334, lpa)) * 0.65);
+      col = mix(col, gButCol, gButAll);
+      al = max(al, gButAll);
+
+      // Carved stone gable coping and Celtic wheel-cross finial
+      float barge17 = smoothstep(-lpa, lpa, 0.0014 - abs(ly - (0.0325 + 0.0168 * max(0.0, 1.0 - abs(gx17) / 0.0148)))) * smoothstep(-lpa, lpa, 0.0150 - abs(gx17));
+      float crVert = lhRect(vec2(gx17, ly), vec2(-0.00065, 0.0490), vec2(0.00065, 0.0575), lpa);
+      float crHorz = lhRect(vec2(gx17, ly), vec2(-0.0026, 0.0532), vec2(0.0026, 0.0544), lpa);
+      float crRingD = abs(length(vec2(gx17, ly - 0.0538)) - 0.0018);
+      float crRing = smoothstep(-lpa, lpa, 0.00045 - crRingD);
+      float cr17 = max(max(crVert, crHorz), crRing);
+      col = mix(col, trimStone * shdS17 * 0.85, barge17);
+      col = mix(col, vec3(0.32, 0.30, 0.26) * shdS17, cr17);
       al = max(al, max(barge17, cr17));
     }
 
@@ -1045,8 +1192,9 @@ vec4 objects(vec3 rd, out vec3 glow) {
       vec2 wd = vec2(lu - 0.024, ly - 0.022);
       glow += vec3(1.0, 0.74, 0.30) * exp(-dot(wd, wd) / (0.015 * 0.015)) * duskWin * 0.34;
     } else if (abs(S - 8.0) < 0.2) {
-      vec2 wd = vec2(lu - 0.0265, ly - 0.023);
-      glow += vec3(1.0, 0.68, 0.22) * exp(-dot(wd, wd) / (0.012 * 0.012)) * duskWin * 0.44;
+      vec2 wd1 = vec2(lu - 0.0265, ly - 0.023);
+      vec2 wd2 = vec2(lu - 0.0010, ly - 0.018);
+      glow += vec3(1.0, 0.68, 0.22) * (exp(-dot(wd1, wd1) / (0.013 * 0.013)) * 0.44 + exp(-dot(wd2, wd2) / (0.010 * 0.010)) * 0.28) * duskWin;
     }
   }
 
