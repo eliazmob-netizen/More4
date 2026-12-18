@@ -8,7 +8,7 @@ void main() {
 }
 """
 
-    const val SCENE_FRAGMENT_SHADER = """
+    private const val SCENE_SHADER_PART_1 = """
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -641,7 +641,9 @@ vec4 objects(vec3 rd,out vec3 glow){
     glow=clamp(glow,vec3(0.0),vec3(12.0));
     return vec4(col,al);
   }
+"""
 
+    private const val SCENE_SHADER_PART_2 = """
   float S=floor(uLH.w+0.5);
   float by=-0.0025;
   float scLh=0.90;
@@ -1176,7 +1178,9 @@ vec4 objects(vec3 rd,out vec3 glow){
   glow=clamp(glow,vec3(0.0),vec3(12.0));
   return vec4(col,al);
 }
+"""
 
+    private const val SCENE_SHADER_PART_3 = """
 float swell(vec2 p,out vec2 gr){
   float h=0.0;
   gr=vec2(0.0);
@@ -1345,6 +1349,18 @@ void main(){
   gl_FragColor=vec4(clamp(c,0.0,1.0),lhMask);
 }
 """
+
+    val SCENE_FRAGMENT_SHADER: String by lazy {
+        buildString(
+            SCENE_SHADER_PART_1.length +
+                SCENE_SHADER_PART_2.length +
+                SCENE_SHADER_PART_3.length
+        ) {
+            append(SCENE_SHADER_PART_1)
+            append(SCENE_SHADER_PART_2)
+            append(SCENE_SHADER_PART_3)
+        }
+    }
 
     const val GLASS_FRAGMENT_SHADER = """
 #ifdef GL_FRAGMENT_PRECISION_HIGH
