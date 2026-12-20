@@ -29,7 +29,7 @@ object AtmosphereMath {
     val BR = doubleArrayOf(5.8e-6, 13.5e-6, 33.1e-6)
     const val BM = 21e-6
     val BO = doubleArrayOf(0.65e-6, 1.881e-6, 0.085e-6)
-    const val LW = 64
+    const val LW = 128
     const val LH = 32
 
     fun clamp(v: Double, a: Double, b: Double): Double = min(b, max(a, v))
@@ -485,27 +485,45 @@ object AtmosphereMath {
 
     private val nightBias = doubleArrayOf(0.00022, 0.00038, 0.00105)
 
-    fun bakeRow(sd: DoubleArray, ex: Double, out: ByteArray, j: Int, halfAz: Double = 1.6) {
+    fun bakeRow(sd: DoubleArray, ex: Double, out: ByteArray, j: Int) {
         val highDayW = clamp((sd[1] - 0.08) * 5.2, 0.0, 1.0)
+        val lowDayMsW = clamp((sd[1] + 0.04) * 5.5, 0.0, 1.0)
+        val sunHMag = hypot(sd[0], sd[2])
+        val sunHx = if (sunHMag > 1e-5) sd[0] / sunHMag else 0.0
+        val sunHz = if (sunHMag > 1e-5) sd[2] / sunHMag else 1.0
         val v = (j + 0.5) / LH
         val el = v * v * PI / 2.0
         val ec = if (el < 0.028) 0.028 + el * 0.45 else el
         val cosEc = cos(ec)
         val sinEc = sin(ec)
         val expHorizon = exp(-el * 5.2) * highDayW
+        val msHorizon = exp(-el * 3.1) * lowDayMsW
         val cTmp = DoubleArray(3)
         val pairTmp = DoubleArray(2)
-        val clampedHalfAz = clamp(halfAz, 0.35, 1.6)
 
         for (i in 0 until LW) {
-            val az = ((i + 0.5) / LW - 0.5) * (2.0 * clampedHalfAz)
-            atmosInto(sin(az) * cosEc, sinEc, cos(az) * cosEc, sd[0], sd[1], sd[2], cTmp, pairTmp)
+            val az = ((i + 0.5) / LW - 0.5) * (2.0 * PI)
+            val sAz = sin(az)
+            val cAz = cos(az)
+            atmosInto(sAz * cosEc, sinEc, cAz * cosEc, sd[0], sd[1], sd[2], cTmp, pairTmp)
             val o = (j * LW + i) * 4
             val lum = max(cTmp[0] * 0.3 + cTmp[1] * 0.59 + cTmp[2] * 0.11, 0.18 * highDayW)
             val w = 0.88 * expHorizon
             cTmp[0] = cTmp[0] * (1.0 - w) + lum * 0.78 * w
             cTmp[1] = cTmp[1] * (1.0 - w) + lum * 0.94 * w
             cTmp[2] = cTmp[2] * (1.0 - w) + lum * 1.24 * w
+
+            // Gentle multiple-scattering sky fill so off-sun azimuths stay luminous & cool-pastel
+            // instead of collapsing to dark olive-brown while keeping the sunlit peak warmer.
+            val azCos = sAz * sunHx + cAz * sunHz
+            val offSun = clamp(0.5 - 0.5 * azCos, 0.0, 1.0)
+            val msW = msHorizon * (0.28 + 0.72 * offSun) * (1.0 - 0.65 * highDayW) * 0.52
+            val msFloor = max(0.085, 0.22 * clamp(sd[1] * 3.8 + 0.35, 0.0, 1.0))
+            val msLum = max(lum * 1.05, msFloor)
+            cTmp[0] = cTmp[0] * (1.0 - msW) + msLum * 1.04 * msW
+            cTmp[1] = cTmp[1] * (1.0 - msW) + msLum * 0.96 * msW
+            cTmp[2] = cTmp[2] * (1.0 - msW) + msLum * 1.18 * msW
+
             for (k in 0 until 3) {
                 val nb = nightBias[k]
                 val byteVal = (255.0 * clamp(sqrt(max(0.0, (cTmp[k] + nb) * ex) / 4.0), 0.0, 1.0))
@@ -682,18 +700,33 @@ object AtmosphereMath {
     }
 
     fun skyAmbient(lut: ByteArray): DoubleArray {
-        val o = ((LH - 1) * LW + LW / 2) * 4
-        return DoubleArray(3) { k ->
-            val x = (lut[o + k].toInt() and 0xFF) / 255.0
-            x * x * 4.0
+        val acc = DoubleArray(3)
+        val rows = intArrayOf(LH - 1, LH - 4)
+        val step = max(1, LW / 8)
+        var count = 0
+        for (row in rows) {
+            var col = 0
+            while (col < LW) {
+                val o = (row * LW + col) * 4
+                for (k in 0 until 3) {
+                    val x = (lut[o + k].toInt() and 0xFF) / 255.0
+                    acc[k] += x * x * 4.0
+                }
+                count++
+                col += step
+            }
         }
+        val inv = if (count > 0) 1.0 / count else 1.0
+        return DoubleArray(3) { k -> acc[k] * inv }
     }
 
-    fun makeLight(p: FrameParams, lut: ByteArray): LightModel {
+    fun makeLight(p: FrameParams, lut: ByteArray, camAz: Double = 0.0): LightModel {
         val amb = p.amb
         val avg = (amb[0] + amb[1] + amb[2]) / 3.0
         val d = clamp((avg - 0.004) / 0.056, 0.0, 1.0)
-        val o = (2 * 64 + 32) * 4
+        val u = (((camAz / (2.0 * PI) + 0.5) % 1.0) + 1.0) % 1.0
+        val col = (u * LW).toInt().coerceIn(0, LW - 1)
+        val o = (2 * LW + col) * 4
         val hz = DoubleArray(3) { k ->
             val x = (lut[o + k].toInt() and 0xFF) / 255.0
             clamp(x * x * 4.0, 0.0, 1.0).pow(1.0 / 2.2)

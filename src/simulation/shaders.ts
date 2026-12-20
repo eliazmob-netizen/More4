@@ -14,7 +14,7 @@ precision mediump float;
 
 uniform vec2 uRes, uTilt;
 uniform float uTime, uCloud, uWind, uRain, uFog, uFlash, uMoonPh, uMoonL, uStar, uWDir, uStarRot, uBow, uBolt, uNight, uVivid, uSunsetStr;
-uniform float uNightShade, uNormBase, uLutHalfAz, uSingleScreen, uViewBoundX;
+uniform float uNightShade, uNormBase, uCamAz, uSingleScreen, uViewBoundX;
 uniform vec3 uObj, uLook, uCloudLayers;
 uniform vec4 uLH;
 uniform vec3 uSun, uSunL, uSunD, uMoon, uAmb, uPole;
@@ -58,14 +58,22 @@ float fbm3(vec2 p) {
 }
 
 vec3 lut(vec3 d) {
-  float halfAz = max(uLutHalfAz, 0.35);
-  float az = clamp(safeAtan(d.x, d.z), -halfAz, halfAz);
+  float az = safeAtan(d.x, d.z) + uCamAz;
+  float u = fract(az / 6.2831853 + 0.5);
   float el = asin(clamp(d.y, 0.0, 1.0));
-  vec2 sz = vec2(64.0, 32.0);
-  vec2 tc = vec2(0.5 + az / (2.0 * halfAz), sqrt(max(el / 1.5707963, 0.0))) * sz - 0.5;
+  vec2 sz = vec2(128.0, 32.0);
+  vec2 tc = vec2(u * sz.x - 0.5, clamp(sqrt(max(el / 1.5707963, 0.0)) * sz.y - 0.5, 0.0, sz.y - 1.0));
   vec2 i = floor(tc), fr = tc - i;
   fr = fr * fr * fr * (fr * (fr * 6.0 - 15.0) + 10.0);
-  vec3 c = texture2D(uSky, (i + fr + 0.5) / sz).rgb;
+  float i0 = mod(i.x + sz.x, sz.x);
+  float i1 = mod(i.x + 1.0 + sz.x, sz.x);
+  float j0 = clamp(i.y, 0.0, sz.y - 1.0);
+  float j1 = clamp(i.y + 1.0, 0.0, sz.y - 1.0);
+  vec3 c00 = texture2D(uSky, vec2((i0 + 0.5) / sz.x, (j0 + 0.5) / sz.y)).rgb;
+  vec3 c10 = texture2D(uSky, vec2((i1 + 0.5) / sz.x, (j0 + 0.5) / sz.y)).rgb;
+  vec3 c01 = texture2D(uSky, vec2((i0 + 0.5) / sz.x, (j1 + 0.5) / sz.y)).rgb;
+  vec3 c11 = texture2D(uSky, vec2((i1 + 0.5) / sz.x, (j1 + 0.5) / sz.y)).rgb;
+  vec3 c = mix(mix(c00, c10, fr.x), mix(c01, c11, fr.x), fr.y);
   return c * c * 4.0;
 }
 
@@ -190,10 +198,12 @@ vec3 skyBase(vec3 rd) {
     float clearK = (1.0 - 0.55 * uRain) * (1.0 - 0.45 * uFog);
     vec3 warmHaze = uSunsetGlow * (0.42 + 0.95 * safePow(towardSun, 1.4)) * max(lum * 1.6, 0.24);
     vec3 venusBelt = mix(uSunsetGlow, uSunsetZenith, 0.48) * vec3(1.12, 0.85, 1.08) * max(lum * 1.1, 0.14);
+    vec3 softAntiHz = mix(uSunsetGlow, vec3(0.68, 0.74, 0.90), 0.56) * max(lum * 1.15, 0.16);
     vec3 zenithCol = uSunsetZenith * max(lum * 1.15, 0.11);
 
     c = mix(c, warmHaze, uSunsetStr * lowBand * (0.34 + 0.36 * towardSun) * clearK);
-    c = mix(c, venusBelt, uSunsetStr * midBand * antiSun * 0.32 * clearK);
+    c = mix(c, softAntiHz, uSunsetStr * lowBand * antiSun * 0.28 * clearK);
+    c = mix(c, venusBelt, uSunsetStr * midBand * antiSun * 0.42 * clearK);
     c = mix(c, zenithCol, uSunsetStr * highBand * 0.38);
 
     float sunCos = max(dot(rd, uSun), 0.0);
@@ -656,8 +666,8 @@ vec4 objects(vec3 rd, out vec3 glow) {
       vec3 roofCol = isStriped > 0.5 ? vec3(0.55, 0.08, 0.07) : vec3(0.12, 0.14, 0.17);
       col = mix(col, roofCol * lit, max(inR, inSpire));
       al = max(al, max(inR, inSpire));
-      float hazeAmt = mix(0.14, 0.44, uFog);
-      col = mix(col, hzc * (1.0 + 0.3 * uFog), hazeAmt);
+      float hazeAmt = mix(0.11, 0.38, uFog);
+      col = mix(col, min(hzc * (1.0 + 0.22 * uFog), vec3(0.95)), hazeAmt);
     }
     if (duskWin > 0.02 && isCottage > 0.5) {
       float uc1 = u - 0.0086, uc2 = u - 0.0166, dyw = ay - (-0.0025 + 0.0156);
@@ -797,7 +807,8 @@ vec4 objects(vec3 rd, out vec3 glow) {
       float bandCu = lhBand(ti, 0.32, 0.39, tpa) + lhBand(ti, 0.66, 0.73, tpa);
       tc = mix(vec3(0.09, 0.09, 0.12) * (0.65 + 0.6 * stonN), vec3(0.64, 0.34, 0.14), clamp(bandCu, 0.0, 1.0)) * tLit;
     } else if (abs(S - 8.0) < 0.2) {
-      tc = lhAshlar(vec2(nx * 0.65, ti), 17.0, vec3(0.28, 0.26, 0.23), vec3(0.56, 0.52, 0.45), 18.0, tpa) * tLit;
+      vec3 stone17 = lhAshlar(vec2(nx * 0.65, ti), 17.0, vec3(0.32, 0.30, 0.27), vec3(0.50, 0.47, 0.42), 14.0, tpa);
+      tc = mix(stone17, vec3(0.41, 0.38, 0.34), 0.20) * tLit;
       float plinthT = 1.0 - smoothstep(0.09, 0.14, ti);
       tc = mix(tc, tc * 0.76, plinthT * 0.65);
       float corniceT = max(lhBand(ti, 0.44, 0.465, tpa), lhBand(ti, 0.72, 0.745, tpa));
@@ -1179,8 +1190,8 @@ vec4 objects(vec3 rd, out vec3 glow) {
       al = max(al, max(inCup, spire));
     }
 
-    float hazeAmt = mix(0.14, 0.44, uFog);
-    col = mix(col, hzc * (1.0 + 0.3 * uFog), hazeAmt);
+    float hazeAmt = mix(0.11, 0.38, uFog);
+    col = mix(col, min(hzc * (1.0 + 0.22 * uFog), vec3(0.95)), hazeAmt);
   }
 
   // Twilight window bloom for houses/chapel (#3, #10, #17)

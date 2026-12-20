@@ -131,9 +131,8 @@ class SeaRenderer(
     private val lutDirectBuf: ByteBuffer = ByteBuffer.allocateDirect(lutBuf.size).order(ByteOrder.nativeOrder())
     private var bkRow = AtmosphereMath.LH
     private var bkParams: FrameParams? = null
-    private var bkSun: DoubleArray? = null
+    private var bkSunWorld: DoubleArray? = null
     private var bkEx = 1.0
-    private var bkHalfAz = 1.6
     private var bkAmb = doubleArrayOf(0.1, 0.1, 0.1)
 
     private var curParams: FrameParams? = null
@@ -207,7 +206,7 @@ class SeaRenderer(
             listOf(
                 "uRes", "uTilt", "uTime", "uCloud", "uWind", "uRain", "uFog", "uFlash",
                 "uMoonPh", "uMoonL", "uStar", "uWDir", "uStarRot", "uBow", "uBolt", "uNight", "uVivid",
-                "uSunsetStr", "uNightShade", "uNormBase", "uLutHalfAz", "uSingleScreen", "uViewBoundX",
+                "uSunsetStr", "uNightShade", "uNormBase", "uCamAz", "uSingleScreen", "uViewBoundX",
                 "uObj", "uLook", "uLH", "uNrm", "uSun", "uSunL", "uSunD", "uMoon",
                 "uAmb", "uPole", "uSky", "uCloudLayers",
                 "uSunsetGlow", "uSunsetZenith", "uSunsetCloudWarm", "uSunsetCloudCool", "uSunsetWaterGlint",
@@ -242,6 +241,7 @@ class SeaRenderer(
             }
 
             setupClampLinear(GLES20.GL_TEXTURE0, lutTex)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT)
             setupClampLinear(GLES20.GL_TEXTURE1, fbTex)
             setupClampLinear(GLES20.GL_TEXTURE2, ovTex)
             setupClampLinear(GLES20.GL_TEXTURE4, hudTex)
@@ -462,29 +462,18 @@ class SeaRenderer(
         val safeYawD = if (yawD.isFinite()) yawD else 0.0
         val safeCam = if (s.cam.isFinite()) s.cam else 260.5
         val camEff = ((safeCam + safeYawG + safeYawD) % 360.0 + 720.0) % 360.0
-        if (abs(AtmosphereMath.wrapDeg(camEff - lastCamEff)) > 0.6) {
-            lastCamEff = camEff
-            dirtyLut.set(true)
-        }
+        lastCamEff = camEff
 
         val singleScreenActive = s.scrollMode == WallpaperScrollMode.FIXED &&
             s.gyroMode == GyroMode.OFF &&
             abs(AtmosphereMath.wrapDeg(safeYawD)) < 2.0
-        val activeHalfAz = if (singleScreenActive) {
-            AtmosphereMath.computeSingleScreenLutHalfAz(cvWidth, cvHeight)
-        } else {
-            1.6
-        }
-        if (abs(activeHalfAz - bkHalfAz) > 0.05) {
-            dirtyLut.set(true)
-        }
         val lutIntervalMs = if (singleScreenActive && !s.fastDay && !s.sunsetSymphony) 280L else 120L
 
         val forceFullBake = pendingFullBake.compareAndSet(true, false)
         if (forceFullBake || (dirtyLut.get() && now - lutUpdatedMs > lutIntervalMs) || now - lutUpdatedMs > 1000L) {
             lutUpdatedMs = now
             dirtyLut.set(false)
-            updateSceneParams(now, fullBake = forceFullBake, camEffOverride = camEff, halfAz = activeHalfAz)
+            updateSceneParams(now, fullBake = forceFullBake, camEffOverride = camEff)
         }
         bakeSlice(3.0)
 
@@ -534,7 +523,7 @@ class SeaRenderer(
         for (i in birds.indices) {
             val b = birds[i]
             b.step(ds)
-            if (b.z < 7.0 || hypot(b.x, b.z) > 170.0) {
+            if (b.z < 20.0 || hypot(b.x, b.z) > 170.0) {
                 birds[i] = GullState.spawn()
             }
         }
@@ -731,8 +720,9 @@ class SeaRenderer(
         GLES20.glUniform1f(u1.getValue("uVivid"), if (s.colorProfile == ColorProfile.VIVID) 1f else 0f)
         GLES20.glUniform1f(u1.getValue("uSunsetStr"), p.sunsetStrength.safeF())
         GLES20.glUniform1f(u1.getValue("uNightShade"), p.nightShade.safeF())
+        val camAzRad = (camEff - 180.0) * AtmosphereMath.D
         GLES20.glUniform1f(u1.getValue("uNormBase"), sceneNormBase.safeF(100f))
-        GLES20.glUniform1f(u1.getValue("uLutHalfAz"), activeHalfAz.safeF(1.6f))
+        GLES20.glUniform1f(u1.getValue("uCamAz"), camAzRad.safeF(0f))
         GLES20.glUniform1f(u1.getValue("uSingleScreen"), if (singleScreenActive) 1f else 0f)
         GLES20.glUniform1f(u1.getValue("uViewBoundX"), viewBoundX.safeF(0.6f))
         GLES20.glUniform3fv(u1.getValue("uObj"), 1, p.obj, 0)
@@ -838,20 +828,33 @@ class SeaRenderer(
         }
     }
 
-    private fun bakeStart(p: FrameParams, halfAz: Double = 1.6) {
+    private fun computeFinalAmb(p: FrameParams, rain: Double): DoubleArray {
+        val a = bkAmb
+        val l = (a[0] + a[1] + a[2]) / 3.0
+        val o = p.over
+        val dayW = AtmosphereMath.clamp((p.elDeg + 1.0) / 14.0, 0.0, 1.0)
+        val neutralDay = doubleArrayOf(l * 0.95, l * 0.99, l * 1.06)
+        val cloudBright = (1.0 + o * dayW * 0.55 - 0.30 * rain).coerceAtLeast(0.45)
+        return DoubleArray(3) { k ->
+            val mixed = a[k] * (1.0 - o * 0.85) + neutralDay[k] * (o * 0.85)
+            mixed * cloudBright
+        }
+    }
+
+    private fun bakeStart(p: FrameParams, sunWorld: DoubleArray) {
         bkParams = p
         bkRow = 0
-        bkSun = p.sun.copyOf()
+        bkSunWorld = sunWorld.copyOf()
         bkEx = p.exp
-        bkHalfAz = halfAz
     }
 
     private fun bakeSlice(budgetMs: Double) {
         if (bkRow >= AtmosphereMath.LH) return
         val bp = bkParams ?: return
+        val sunW = bkSunWorld ?: return
         val t0 = System.nanoTime()
         while (bkRow < AtmosphereMath.LH && (System.nanoTime() - t0) / 1_000_000.0 < budgetMs) {
-            AtmosphereMath.bakeRow(bp.sun, bp.exp, bkBuf, bkRow, bkHalfAz)
+            AtmosphereMath.bakeRow(sunW, bp.exp, bkBuf, bkRow)
             bkRow++
         }
         if (bkRow >= AtmosphereMath.LH) {
@@ -868,6 +871,14 @@ class SeaRenderer(
             )
             val amb = AtmosphereMath.skyAmbient(lutBuf)
             bkAmb = DoubleArray(3) { amb[it] * 0.9 }
+            // Sync curParams.amb & lightModel immediately on the exact frame uSky updates.
+            val cur = curParams ?: bp
+            val safeCam = if (config.state.cam.isFinite()) config.state.cam else 260.5
+            val curCamEff = ((safeCam + yawG + yawD) % 360.0 + 720.0) % 360.0
+            val curCamAz = (curCamEff - 180.0) * AtmosphereMath.D
+            val updated = cur.copy(amb = computeFinalAmb(cur, config.state.rain))
+            curParams = updated
+            lightModel = AtmosphereMath.makeLight(updated, lutBuf, curCamAz)
         }
     }
 
@@ -875,42 +886,34 @@ class SeaRenderer(
         now: Long,
         fullBake: Boolean,
         camEffOverride: Double? = null,
-        halfAz: Double = 1.6,
     ) {
+        val camEff = camEffOverride ?: (((config.state.cam + yawG + yawD) % 360.0 + 720.0) % 360.0)
         val s = config.state.copy(
             t = simHours,
             doy = AtmosphereMath.doyNow(),
-            camEff = camEffOverride ?: (((config.state.cam + yawG + yawD) % 360.0 + 720.0) % 360.0),
+            camEff = camEff,
             flash = flash,
             bolt = bolt,
         )
         val p = AtmosphereMath.frameParams(s, System.currentTimeMillis())
-        val prevSun = bkSun
+        val sp = AtmosphereMath.solarAdjusted(s.t, s.lat, s.doy, s.sunPathMode, s.sunsetWaterPos, s.cam)
+        val sunWorld = AtmosphereMath.camVec(sp.el, sp.az, 0.0)
+        val prevSun = bkSunWorld
         val needBake = prevSun == null ||
-            hypot(hypot(p.sun[0] - prevSun[0], p.sun[1] - prevSun[1]), p.sun[2] - prevSun[2]) > 0.003 ||
-            abs(p.exp / bkEx - 1.0) > 0.04 ||
-            abs(halfAz - bkHalfAz) > 0.05
+            hypot(hypot(sunWorld[0] - prevSun[0], sunWorld[1] - prevSun[1]), sunWorld[2] - prevSun[2]) > 0.004 ||
+            abs(p.exp / bkEx - 1.0) > 0.04
 
         if (fullBake) {
-            bakeStart(p, halfAz)
+            bakeStart(p, sunWorld)
             bakeSlice(1e9)
-        } else if (needBake && bkRow >= AtmosphereMath.LH) {
-            bakeStart(p, halfAz)
+        } else if (needBake) {
+            bakeStart(p, sunWorld)
         }
 
-        val a = bkAmb
-        val l = (a[0] + a[1] + a[2]) / 3.0
-        val o = p.over
-        val dayW = AtmosphereMath.clamp((p.elDeg + 1.0) / 14.0, 0.0, 1.0)
-        val neutralDay = doubleArrayOf(l * 0.95, l * 0.99, l * 1.06)
-        val cloudBright = (1.0 + o * dayW * 0.55 - 0.30 * s.rain).coerceAtLeast(0.45)
-        val finalAmb = DoubleArray(3) { k ->
-            val mixed = a[k] * (1.0 - o * 0.85) + neutralDay[k] * (o * 0.85)
-            mixed * cloudBright
-        }
-        val updated = p.copy(amb = finalAmb)
+        val updated = p.copy(amb = computeFinalAmb(p, s.rain))
         curParams = updated
-        lightModel = AtmosphereMath.makeLight(updated, lutBuf)
+        val camAz = (camEff - 180.0) * AtmosphereMath.D
+        lightModel = AtmosphereMath.makeLight(updated, lutBuf, camAz)
     }
 
     private fun compileShader(type: Int, source: String): Int {

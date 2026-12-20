@@ -16,7 +16,7 @@ export const BM = 21e-6;
 // Ozone (Chappuis band) absorption coefficients (m^-1)
 export const BO: [number, number, number] = [0.65e-6, 1.881e-6, 0.085e-6];
 
-export const LW = 64;
+export const LW = 128;
 export const LH = 32;
 
 export function clamp(v: number, a: number, b: number): number {
@@ -464,26 +464,31 @@ export function bakeRow(
   ex: number,
   out: Uint8Array,
   j: number,
-  halfAz = 1.6,
 ): void {
   // Enable daytime sky-blue horizon mist cleanly once sun rises above ~5 deg (even winter noon at 55N)
   const highDayW = clamp((sd[1] - 0.08) * 5.2, 0.0, 1.0);
+  const lowDayMsW = clamp((sd[1] + 0.04) * 5.5, 0.0, 1.0);
+  const sunHMag = Math.hypot(sd[0], sd[2]);
+  const sunHx = sunHMag > 1e-5 ? sd[0] / sunHMag : 0.0;
+  const sunHz = sunHMag > 1e-5 ? sd[2] / sunHMag : 1.0;
   const v = (j + 0.5) / LH;
   const el = (v * v * Math.PI) / 2;
   const ec = el < 0.028 ? 0.028 + el * 0.45 : el;
   const cosEc = Math.cos(ec);
   const sinEc = Math.sin(ec);
   const expHorizon = Math.exp(-el * 5.2) * highDayW;
+  const msHorizon = Math.exp(-el * 3.1) * lowDayMsW;
   const cTmp: [number, number, number] = [0, 0, 0];
   const pairTmp: [number, number] = [0, 0];
-  const span = clamp(halfAz, 0.45, 1.6) * 2.0;
 
   for (let i = 0; i < LW; i++) {
-    const az = ((i + 0.5) / LW - 0.5) * span;
+    const az = ((i + 0.5) / LW - 0.5) * (2.0 * Math.PI);
+    const sAz = Math.sin(az);
+    const cAz = Math.cos(az);
     atmosInto(
-      Math.sin(az) * cosEc,
+      sAz * cosEc,
       sinEc,
-      Math.cos(az) * cosEc,
+      cAz * cosEc,
       sd[0],
       sd[1],
       sd[2],
@@ -497,6 +502,17 @@ export function bakeRow(
     cTmp[0] = cTmp[0] * (1 - w) + lum * 0.78 * w;
     cTmp[1] = cTmp[1] * (1 - w) + lum * 0.94 * w;
     cTmp[2] = cTmp[2] * (1 - w) + lum * 1.24 * w;
+
+    // Gentle multiple-scattering sky fill so off-sun azimuths stay luminous & cool-pastel
+    // instead of collapsing to dark olive-brown while keeping the sunlit peak warmer.
+    const azCos = sAz * sunHx + cAz * sunHz;
+    const offSun = clamp(0.5 - 0.5 * azCos, 0.0, 1.0);
+    const msW = msHorizon * (0.28 + 0.72 * offSun) * (1.0 - 0.65 * highDayW) * 0.52;
+    const msFloor = Math.max(0.085, 0.22 * clamp(sd[1] * 3.8 + 0.35, 0.0, 1.0));
+    const msLum = Math.max(lum * 1.05, msFloor);
+    cTmp[0] = cTmp[0] * (1 - msW) + msLum * 1.04 * msW;
+    cTmp[1] = cTmp[1] * (1 - msW) + msLum * 0.96 * msW;
+    cTmp[2] = cTmp[2] * (1 - msW) + msLum * 1.18 * msW;
 
     for (let k = 0; k < 3; k++) {
       const nb = nightBias[k];
@@ -633,18 +649,31 @@ export function frameParams(
 }
 
 export function skyAmbient(lut: Uint8Array): [number, number, number] {
-  const o = ((LH - 1) * LW + Math.floor(LW / 2)) * 4;
-  return [
-    Math.pow(lut[o] / 255, 2) * 4,
-    Math.pow(lut[o + 1] / 255, 2) * 4,
-    Math.pow(lut[o + 2] / 255, 2) * 4,
-  ];
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  let count = 0;
+  const rows = [LH - 1, LH - 4];
+  const step = Math.max(1, Math.floor(LW / 8));
+  for (const row of rows) {
+    for (let col = 0; col < LW; col += step) {
+      const o = (row * LW + col) * 4;
+      r += Math.pow(lut[o] / 255, 2) * 4;
+      g += Math.pow(lut[o + 1] / 255, 2) * 4;
+      b += Math.pow(lut[o + 2] / 255, 2) * 4;
+      count++;
+    }
+  }
+  const inv = count > 0 ? 1 / count : 1;
+  return [r * inv, g * inv, b * inv];
 }
 
-export function makeLight(p: FrameParams, amb: [number, number, number], lut: Uint8Array): LightModel {
+export function makeLight(p: FrameParams, amb: [number, number, number], lut: Uint8Array, camAz = 0): LightModel {
   const avg = (amb[0] + amb[1] + amb[2]) / 3;
   const d = clamp((avg - 0.004) / 0.056, 0, 1);
-  const o = (2 * 64 + 32) * 4;
+  const u = (((camAz / (2 * Math.PI) + 0.5) % 1) + 1) % 1;
+  const col = clamp(Math.floor(u * LW), 0, LW - 1);
+  const o = (2 * LW + col) * 4;
   const disp = (v: number) => Math.pow(clamp(v, 0, 1), 1 / 2.2);
   const hazeColor: [number, number, number] = [
     disp(Math.pow(lut[o] / 255, 2) * 4),

@@ -117,9 +117,11 @@ class GullState(
         }
         val dx = tx - x
         val dz = tz - z
-        if (hypot(dx, dz) < 14.0 || z < 15.0) pickTarget()
+        if (hypot(dx, dz) < 14.0 || z < 26.0) pickTarget()
         var da = wrapRad(atan2(dx, dz) - psi)
-        if (mode == GullMode.SOAR) {
+        if (z < 28.0) {
+            da = wrapRad(0.0 - psi)
+        } else if (mode == GullMode.SOAR) {
             da = 0.28 * circ
         }
         val targetTurn = max(-0.46, min(0.46, da * 0.72))
@@ -164,7 +166,7 @@ class GullState(
     }
 
     fun pickTarget() {
-        val zt = 24.0 + Random.nextDouble() * 64.0
+        val zt = 34.0 + Random.nextDouble() * 66.0
         tz = zt
         tx = (Random.nextDouble() * 2.0 - 1.0) * zt * 0.78
         ty = -1.2 + Random.nextDouble() * (0.24 * zt + 2.2)
@@ -172,7 +174,7 @@ class GullState(
 
     companion object {
         fun spawn(): GullState {
-            val z = 24.0 + Random.nextDouble() * 52.0
+            val z = 36.0 + Random.nextDouble() * 54.0
             return GullState(
                 x = (Random.nextDouble() * 2.0 - 1.0) * z * 0.7,
                 y = -1.2 + Random.nextDouble() * (0.24 * z + 2.0),

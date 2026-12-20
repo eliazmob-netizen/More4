@@ -1,9 +1,10 @@
 import { type MutableRefObject, useEffect, useRef, useState } from 'react';
 import {
   bakeRow,
+  camVec,
   clamp,
   computeNormScale,
-  computeSingleScreenLutHalfAz,
+  D,
   doyNow,
   findSunsetSymphonyWindow,
   frameParams,
@@ -13,6 +14,7 @@ import {
   makeLight,
   makeNrm,
   skyAmbient,
+  solarAdjusted,
   wrapDeg,
 } from '../simulation/atmosphere';
 import {
@@ -178,12 +180,10 @@ export function SeaCanvas({
       buf: new Uint8Array(LW * LH * 4),
       row: LH,
       p: null as FrameParams | null,
-      sun: null as [number, number, number] | null,
+      sunWorld: null as [number, number, number] | null,
       ex: 1,
-      halfAz: 1.6,
       amb: [0.1, 0.1, 0.1] as [number, number, number],
     };
-    let activeHalfAz = 1.6;
     let curParams: FrameParams | null = null;
     let lightModel: LightModel | null = null;
 
@@ -251,19 +251,29 @@ export function SeaCanvas({
       resizeSceneBuffers();
     };
 
-    const bakeStart = (p: FrameParams, halfAz: number) => {
+    const computeFinalAmb = (p: FrameParams): [number, number, number] => {
+      const a = bk.amb;
+      const l = (a[0] + a[1] + a[2]) / 3;
+      const o = p.over;
+      return [
+        (a[0] * (1 - o * 0.7) + l * o * 0.7) * (1 - 0.35 * o),
+        (a[1] * (1 - o * 0.7) + l * o * 0.7) * (1 - 0.35 * o),
+        (a[2] * (1 - o * 0.7) + l * o * 0.7) * (1 - 0.35 * o),
+      ];
+    };
+
+    const bakeStart = (p: FrameParams, sunWorld: [number, number, number]) => {
       bk.p = p;
       bk.row = 0;
-      bk.sun = [...p.sun] as [number, number, number];
+      bk.sunWorld = [...sunWorld] as [number, number, number];
       bk.ex = p.exp;
-      bk.halfAz = halfAz;
     };
 
     const bakeSlice = (budgetMs: number) => {
-      if (bk.row >= LH || !bk.p || !gl || !lutTex) return;
+      if (bk.row >= LH || !bk.p || !bk.sunWorld || !gl || !lutTex) return;
       const t0 = performance.now();
       while (bk.row < LH && performance.now() - t0 < budgetMs) {
-        bakeRow(bk.p.sun, bk.p.exp, bk.buf, bk.row, bk.halfAz);
+        bakeRow(bk.sunWorld, bk.p.exp, bk.buf, bk.row);
         bk.row++;
       }
       if (bk.row >= LH) {
@@ -273,34 +283,32 @@ export function SeaCanvas({
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, LW, LH, 0, gl.RGBA, gl.UNSIGNED_BYTE, lutBuf);
         const amb = skyAmbient(lutBuf);
         bk.amb = [amb[0] * 0.9, amb[1] * 0.9, amb[2] * 0.9];
+        const cur = curParams ?? bk.p;
+        const curCamEff = (((stateRef.current.cam + gyroRef.current.yawG + exploreRef.current.yaw) % 360) + 360) % 360;
+        const curCamAz = (curCamEff - 180) * D;
+        lightModel = makeLight(cur, computeFinalAmb(cur), lutBuf, curCamAz);
       }
     };
 
-    const updateSceneParams = (now: number, fullBake: boolean, camEff: number, targetHalfAz: number) => {
+    const updateSceneParams = (now: number, fullBake: boolean, camEff: number) => {
       const s = { ...stateRef.current, doy: doyNow(), flash, bolt };
       const p = frameParams(s, camEff, simHours, Date.now());
-      const prevSun = bk.sun;
+      const sp = solarAdjusted(simHours, s.lat, s.doy, s.sunPathMode, s.sunsetWaterPos, s.cam);
+      const sunWorld = camVec(sp.el, sp.az, 0);
+      const prevSun = bk.sunWorld;
       const needBake =
         !prevSun ||
-        Math.hypot(p.sun[0] - prevSun[0], p.sun[1] - prevSun[1], p.sun[2] - prevSun[2]) > 0.003 ||
-        Math.abs(p.exp / bk.ex - 1) > 0.04 ||
-        Math.abs(targetHalfAz - bk.halfAz) > 0.05;
+        Math.hypot(sunWorld[0] - prevSun[0], sunWorld[1] - prevSun[1], sunWorld[2] - prevSun[2]) > 0.004 ||
+        Math.abs(p.exp / bk.ex - 1) > 0.04;
       if (fullBake) {
-        bakeStart(p, targetHalfAz);
+        bakeStart(p, sunWorld);
         bakeSlice(1e9);
-      } else if (needBake && bk.row >= LH) {
-        bakeStart(p, targetHalfAz);
+      } else if (needBake) {
+        bakeStart(p, sunWorld);
       }
-      const a = bk.amb;
-      const l = (a[0] + a[1] + a[2]) / 3;
-      const o = p.over;
-      const amb: [number, number, number] = [
-        (a[0] * (1 - o * 0.7) + l * o * 0.7) * (1 - 0.35 * o),
-        (a[1] * (1 - o * 0.7) + l * o * 0.7) * (1 - 0.35 * o),
-        (a[2] * (1 - o * 0.7) + l * o * 0.7) * (1 - 0.35 * o),
-      ];
       curParams = p;
-      lightModel = makeLight(p, amb, lutBuf);
+      const camAz = (camEff - 180) * D;
+      lightModel = makeLight(p, computeFinalAmb(p), lutBuf, camAz);
       if (now - stT > 400) {
         stT = now;
         callbacksRef.current.onTelemetry(
@@ -365,7 +373,7 @@ export function SeaCanvas({
         [
           'uRes', 'uTilt', 'uTime', 'uCloud', 'uWind', 'uRain', 'uFog', 'uFlash',
           'uMoonPh', 'uMoonL', 'uStar', 'uWDir', 'uStarRot', 'uBow', 'uBolt', 'uNight',
-          'uNightShade', 'uNormBase', 'uLutHalfAz', 'uSingleScreen', 'uViewBoundX',
+          'uNightShade', 'uNormBase', 'uCamAz', 'uSingleScreen', 'uViewBoundX',
           'uVivid', 'uSunsetStr', 'uObj', 'uLook', 'uLH', 'uCloudLayers', 'uNrm',
           'uSun', 'uSunL', 'uSunD', 'uMoon', 'uAmb', 'uPole',
           'uSunsetGlow', 'uSunsetZenith', 'uSunsetCloudWarm', 'uSunsetCloudCool', 'uSunsetWaterGlint', 'uSky',
@@ -390,6 +398,7 @@ export function SeaCanvas({
         };
 
         lutTex = setupTex(ctx.TEXTURE0);
+        ctx.texParameteri(ctx.TEXTURE_2D, ctx.TEXTURE_WRAP_S, ctx.REPEAT);
         fbTex = setupTex(ctx.TEXTURE1);
         fbo = ctx.createFramebuffer();
         ovTex = setupTex(ctx.TEXTURE2);
@@ -427,12 +436,7 @@ export function SeaCanvas({
         applyQuality(stateRef.current.qualityMode);
         resizeCanvas();
         const camEff = (((stateRef.current.cam + gyroRef.current.yawG + exploreRef.current.yaw) % 360) + 360) % 360;
-        const singleOpt =
-          stateRef.current.scrollMode === 'fixed' &&
-          stateRef.current.gyroMode === 'off' &&
-          Math.abs(wrapDeg(exploreRef.current.yaw)) < 2.0;
-        activeHalfAz = singleOpt ? computeSingleScreenLutHalfAz(cv.width, cv.height) : 1.6;
-        updateSceneParams(performance.now(), true, camEff, activeHalfAz);
+        updateSceneParams(performance.now(), true, camEff);
         return true;
       } catch (err) {
         ready = false;
@@ -491,7 +495,6 @@ export function SeaCanvas({
       const camEff = (((s.cam + gyroRef.current.yawG + exploreRef.current.yaw) % 360) + 360) % 360;
       const singleScreenActive =
         s.scrollMode === 'fixed' && s.gyroMode === 'off' && Math.abs(wrapDeg(exploreRef.current.yaw)) < 2.0;
-      activeHalfAz = singleScreenActive ? computeSingleScreenLutHalfAz(cv.width, cv.height) : 1.6;
 
       const sunPathKey = `${s.sunPathMode}:${s.sunsetWaterPos.toFixed(3)}:${s.moonPathMode}:${s.moonWaterPos.toFixed(3)}`;
       if (sunPathKey !== lastSunPathKey) {
@@ -499,15 +502,11 @@ export function SeaCanvas({
         lutT = -9999;
         forceFullBake = true;
       }
-      if (Math.abs(wrapDeg(camEff - lastCamEff)) > 0.5 || Math.abs(activeHalfAz - bk.halfAz) > 0.05) {
-        lastCamEff = camEff;
-        lutT = -9999;
-        forceFullBake = true;
-      }
+      lastCamEff = camEff;
       const lutIntervalMs = singleScreenActive && !s.fastDay ? 280 : 120;
       if (forceFullBake || now - lutT > lutIntervalMs) {
         lutT = now;
-        updateSceneParams(now, forceFullBake, camEff, activeHalfAz);
+        updateSceneParams(now, forceFullBake, camEff);
       }
       bakeSlice(3);
 
@@ -554,7 +553,7 @@ export function SeaCanvas({
 
       for (let i = 0; i < birds.length; i++) {
         stepGull(birds[i], ds);
-        if (birds[i].z < 7 || Math.hypot(birds[i].x, birds[i].z) > 170) {
+        if (birds[i].z < 20 || Math.hypot(birds[i].x, birds[i].z) > 170) {
           birds[i] = createGull();
         }
       }
@@ -694,7 +693,7 @@ export function SeaCanvas({
       gl.uniform1f(u1.uNight, p.night2);
       gl.uniform1f(u1.uNightShade, p.nightShade);
       gl.uniform1f(u1.uNormBase, sceneNormBase);
-      gl.uniform1f(u1.uLutHalfAz, bk.halfAz);
+      gl.uniform1f(u1.uCamAz, (camEff - 180) * D);
       gl.uniform1f(u1.uSingleScreen, singleScreenActive ? 1 : 0);
       gl.uniform1f(u1.uViewBoundX, halfViewTanX + 0.16);
       gl.uniform1f(u1.uVivid, s.colorProfile === 'vivid' ? 1 : 0);

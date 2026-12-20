@@ -93,7 +93,7 @@ function sampleSwellHeight(x: number, z: number, timeSec: number, wind: number, 
 }
 
 export function createGull(): GullState {
-  const z = 22 + Math.random() * 50;
+  const z = 36 + Math.random() * 54;
   const g: GullState = {
     x: (Math.random() * 2 - 1) * z * 0.7,
     y: -2 + Math.random() * (0.3 * z + 2),
@@ -118,7 +118,7 @@ export function createGull(): GullState {
 }
 
 function pickGullTarget(b: GullState): void {
-  const z = 20 + Math.random() * 70;
+  const z = 34 + Math.random() * 66;
   b.tz = z;
   b.tx = (Math.random() * 2 - 1) * z * 0.8;
   b.ty = -2 + Math.random() * (0.3 * z + 2);
@@ -152,9 +152,10 @@ export function stepGull(b: GullState, dt: number): void {
   }
   const dx = b.tx - b.x;
   const dz = b.tz - b.z;
-  if (Math.hypot(dx, dz) < 12 || b.z < 14) pickGullTarget(b);
+  if (Math.hypot(dx, dz) < 12 || b.z < 26) pickGullTarget(b);
   let da = wrapRad(Math.atan2(dx, dz) - b.psi);
-  if (b.mode === 'soar') da = 0.32 * b.circ;
+  if (b.z < 28) da = wrapRad(0 - b.psi);
+  else if (b.mode === 'soar') da = 0.32 * b.circ;
   const turn = clamp(da * 0.85, -0.52, 0.52);
   b.turn += (turn - b.turn) * Math.min(1, dt * 1.4);
   b.psi = wrapRad(b.psi + b.turn * dt);

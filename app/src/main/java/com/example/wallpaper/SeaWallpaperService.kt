@@ -394,7 +394,7 @@ class SeaWallpaperService : WallpaperService() {
                     val now = SystemClock.uptimeMillis()
                     val dt = if (lastPanStepMs == 0L) 16L else (now - lastPanStepMs).coerceIn(1L, 64L)
                     lastPanStepMs = now
-                    val alpha = (1.0 - kotlin.math.exp(-dt / 85.0)).coerceIn(0.05, 0.45)
+                    val alpha = (1.0 - kotlin.math.exp(-dt / 52.0)).coerceIn(0.08, 0.55)
                     val diff = targetVirtualOffset - animatedOffset
                     if (abs(diff) > 0.0005) {
                         animatedOffset += diff * alpha
@@ -539,6 +539,12 @@ class SeaWallpaperService : WallpaperService() {
                                 nativeMoveCount++
                             }
                         }
+                        if (hasNativeLauncherScroll) {
+                            val curPages = effectivePageCount()
+                            virtualPage = (clamped * (curPages - 1)).roundToInt().coerceIn(0, curPages - 1)
+                            animatedOffset = clamped.toDouble()
+                            targetVirtualOffset = clamped.toDouble()
+                        }
                     }
 
                     val pages = if (xOffsetStep.isFinite()) {
@@ -569,9 +575,7 @@ class SeaWallpaperService : WallpaperService() {
                 if (lockOnlyEngine || currentState.scrollMode != WallpaperScrollMode.PANORAMA) {
                     return
                 }
-                val nativeRecentlyActive = hasNativeLauncherScroll &&
-                    (SystemClock.uptimeMillis() - lastNativeMoveMs) < 1500L
-                if (nativeRecentlyActive) {
+                if (hasNativeLauncherScroll) {
                     return
                 }
                 when (event.actionMasked) {
@@ -593,10 +597,13 @@ class SeaWallpaperService : WallpaperService() {
                         if (abs(dy) > abs(bestDy)) bestDy = dy
                         val widthPx = surfaceWidth.coerceAtLeast(320).toDouble()
                         val pages = effectivePageCount()
+                        val atEdgeOverscroll = (virtualPage == 0 && dx > 0f) || (virtualPage >= pages - 1 && dx < 0f)
+                        if (atEdgeOverscroll) {
+                            return
+                        }
                         val pageFracDelta = -(dx.toDouble() / widthPx) / (pages - 1).toDouble()
                         if (abs(dx) > abs(dy) * 1.15f && abs(dx) > 6f) {
                             isLiveDragging = true
-                            hasNativeLauncherScroll = false
                             val liveOffset = (dragStartOffset + pageFracDelta).coerceIn(0.0, 1.0)
                             animatedOffset = liveOffset
                             targetVirtualOffset = liveOffset
@@ -606,7 +613,6 @@ class SeaWallpaperService : WallpaperService() {
                         if (abs(dx) >= moveThreshold && abs(dx) > abs(dy) * 1.15f) {
                             swipeConsumed = true
                             isLiveDragging = false
-                            hasNativeLauncherScroll = false
                             stepVirtualPage(dx)
                         }
                     }
@@ -619,19 +625,19 @@ class SeaWallpaperService : WallpaperService() {
                         val dy = event.y - downY
                         val effDx = if (abs(dx) >= abs(bestDx)) dx else bestDx
                         val effDy = if (abs(dy) >= abs(bestDy)) dy else bestDy
+                        val pages = effectivePageCount()
+                        val atEdgeOverscroll = (virtualPage == 0 && effDx > 0f) || (virtualPage >= pages - 1 && effDx < 0f)
                         // Launchers like MagicOS / One UI often intercept horizontal drags and send
-                        // ACTION_CANCEL after ~8-14px; catch that gesture for fallback page panning.
+                        // ACTION_CANCEL after ~8-14px; catch valid page swipes, but ignore left-feed / edge overscroll.
                         val endThreshold = if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
                             maxOf(touchSlop * 0.35f, 8f)
                         } else {
                             maxOf(touchSlop * 0.65f, 14f)
                         }
-                        if (abs(effDx) >= endThreshold && abs(effDx) > abs(effDy) * 1.1f) {
+                        if (!atEdgeOverscroll && abs(effDx) >= endThreshold && abs(effDx) > abs(effDy) * 1.1f) {
                             swipeConsumed = true
-                            hasNativeLauncherScroll = false
                             stepVirtualPage(effDx)
                         } else if (isLiveDragging) {
-                            val pages = effectivePageCount()
                             targetVirtualOffset = virtualPage.toDouble() / (pages - 1).toDouble()
                         }
                         isLiveDragging = false
